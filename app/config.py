@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="APP_", extra="ignore")
 
     # عمومی
-    app_name: str = "هم‌بازی تنیس"
+    app_name: str = "ست یار"
     environment: str = "dev"  # dev | production
     base_url: str = "http://localhost:8000"  # برای ساخت آدرس بازگشت درگاه
 
