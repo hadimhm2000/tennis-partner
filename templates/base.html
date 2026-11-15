@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#b2d35e">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="icon" type="image/png" href="/static/img/favicon.png">
+  <script>document.documentElement.classList.add('js');</script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css">
+  <script>
+    tailwind.config = {
+      theme: { extend: {
+        colors: {
+          /* سبز پسته‌ای — نام «ball» برای سازگاری با کلاس‌های قدیمی حفظ شده */
+          ball: {50:'#f4f9e6',100:'#e8f3c8',200:'#d5e8a2',300:'#c3dd7c',400:'#b2d35e',500:'#9bbf45',600:'#7a9c2f',700:'#5b7522',800:'#3f5218',900:'#2a3710'},
+          /* خاکی — نام «sand» برای سازگاری با کلاس‌های قدیمی حفظ شده */
+          sand: {50:'#f8f6f0',100:'#efebdf',200:'#e1dac7',300:'#cbc2a6',400:'#a39a7e',500:'#70674f',600:'#5a5240',700:'#473f31',800:'#342e22',900:'#241f15'},
+        },
+        fontFamily: { sans: ['Vazirmatn','Tahoma','sans-serif'] },
+      } }
+    }
+  </script>
+</head>
+<body class="font-sans min-h-[100svh] flex flex-col">
+  {% set path = request.url.path if request is defined and request else '' %}
+
+  <nav class="nav-shell" aria-label="ناوبری اصلی">
+    <div class="nav-pill">
+      <a href="/" class="nav-brand">
+        <img src="/static/img/logo-badge.png" alt="">
+        <b>{{ app_name }}</b>
+      </a>
+
+      <div class="flex items-center gap-1 text-sm flex-wrap">
+        <a href="/doubles" class="nav-link nav-free {{ 'is-active' if path.startswith('/doubles') }}">جستجوی همبازی</a>
+        <a href="/partners" class="nav-link {{ 'is-active' if path.startswith('/partners') }}">پارتنرها</a>
+        <a href="/rules" class="nav-link {{ 'is-active' if path.startswith('/rules') }}">قوانین</a>
+
+        {% if user %}
+          <a href="/notifications" class="bell-btn" title="اعلان‌ها" aria-label="اعلان‌ها{% if notif_unread %} — {{ notif_unread }} خوانده‌نشده{% endif %}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+            </svg>
+            {% if notif_unread %}<span class="bell-dot" data-notif-count>{{ notif_unread }}</span>{% endif %}
+          </a>
+
+          <details class="user-menu">
+            <summary>
+              <span class="user-avatar">{{ (user.full_name or user.mobile)[-1] }}</span>
+              <span class="hidden sm:inline max-w-[110px] truncate">{{ user.full_name or 'کاربر' }}</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </summary>
+            <div class="user-menu-panel">
+              <a href="/bookings">رزروهای من</a>
+              <a href="/me/wallet">کیف پول و شبا</a>
+              <a href="/me/packages">بسته‌های جلسه‌ای</a>
+              <a href="/me/availability">زمان‌های آزاد من</a>
+              <a href="/me/accounting">حسابداری پارتنر</a>
+              <a href="/me/profile">پروفایل</a>
+              {% if user.role == 'admin' %}<a href="/admin" class="text-rose-700 font-extrabold">پنل ادمین</a>{% endif %}
+              <div class="menu-sep"></div>
+              <a href="/logout" class="text-rose-700">خروج</a>
+            </div>
+          </details>
+        {% else %}
+          <a href="/login" class="btn btn-accent btn-sm">ورود / ثبت‌نام</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+
+  {% block main %}
+  <main class="flex-1 w-full max-w-6xl mx-auto px-4 py-8">
+    {% if err %}
+      <div class="banner banner-err mb-4" role="alert"><span>{{ err }}</span></div>
+    {% endif %}
+    {% if ok %}
+      <div class="banner banner-ok mb-4" role="status"><span>{{ ok }}</span></div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% endblock %}
+
+  {% block footer %}
+  <footer class="footer-quiet mt-10">
+    <div class="max-w-6xl mx-auto px-4 py-7 flex flex-col md:flex-row items-center justify-between gap-3 text-sm">
+      <div><b class="text-sand-900">{{ app_name }}</b> — تنیس، تنیس ساحلی و پدل</div>
+      <div class="flex items-center gap-4">
+        <a href="/doubles">جستجوی همبازی</a>
+        <a href="/partners">پارتنرها</a>
+        <a href="/rules">قوانین لغو و جریمه</a>
+      </div>
+      <div>© {{ now_year }}</div>
+    </div>
+  </footer>
+  {% endblock %}
+
+  {% if user %}
+  <script>
+    // به‌روزرسانی زنده شمار اعلان‌های خوانده‌نشده (هر ۳۰ ثانیه)
+    (function pollNotifications() {
+      fetch('/notifications/unread-count')
+        .then(r => r.ok ? r.json() : {count: 0})
+        .then(data => {
+          const count = data.count || 0;
+          document.querySelectorAll('[data-notif-count]').forEach(el => {
+            el.textContent = count;
+            el.style.display = count > 0 ? '' : 'none';
+          });
+        })
+        .catch(() => {});
+      setTimeout(pollNotifications, 30000);
+    })();
+    // بستن منوی کاربر با کلیک بیرون
+    document.addEventListener('click', e => {
+      document.querySelectorAll('details.user-menu[open]').forEach(d => {
+        if (!d.contains(e.target)) d.removeAttribute('open');
+      });
+    });
+  </script>
+  {% endif %}
+</body>
+</html>

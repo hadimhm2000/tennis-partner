@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}پروفایل — {{ app_name }}{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold text-sand-900 mb-5">پروفایل من</h1>
+
+<form method="post" action="/ui/profile" class="space-y-5">
+  <div class="card p-5">
+    <h2 class="font-bold mb-3">اطلاعات کاربری</h2>
+    <div class="grid md:grid-cols-2 gap-4">
+      <label class="text-sm font-bold">نام و نام خانوادگی
+        <input name="full_name" value="{{ user.full_name }}" class="field mt-1.5">
+      </label>
+      <div class="text-sm">
+        <span class="font-bold">شماره موبایل: </span>
+        <span dir="ltr" class="font-bold">{{ user.mobile }}</span>
+        {% if user.phone_verified %}<span class="text-ball-700 text-xs font-bold">(تأییدشده)</span>
+        {% else %}<span class="text-amber-700 text-xs font-bold">(تأییدنشده)</span>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  {# شماره شبا برای واریز برداشت‌ها #}
+  <div class="card p-5">
+    <h2 class="font-bold mb-1">حساب بانکی (شبا)</h2>
+    <p class="text-xs text-sand-500 mb-4 font-bold">درآمد شما در کیف پول جمع می‌شود؛ برای برداشت، شماره شبا حساب خود را ثبت کنید تا تسویه به همان حساب واریز شود.</p>
+    <label class="text-sm font-bold block max-w-lg">شماره شبا (IR به‌همراه ۲۴ رقم)
+      <input name="sheba" value="{{ user.sheba or '' }}" placeholder="IR012345678901234567890123" dir="ltr"
+             class="field mt-1.5 font-bold">
+    </label>
+    {% if user.sheba %}
+      <p class="text-xs text-ball-700 font-bold mt-2">شبای ثبت‌شده: <span dir="ltr">{{ mask_sheba(user.sheba) }}</span></p>
+    {% endif %}
+  </div>
+
+  <div class="card p-5">
+    <h2 class="font-bold mb-1">پروفایل پارتنر</h2>
+    <p class="text-xs text-sand-500 mb-4 font-bold">اگر پارتنر هستید این بخش را کامل کنید؛ قیمت هر ساعت بین ۳۰۰ تا ۶۰۰ هزار تومان.</p>
+    <div class="grid md:grid-cols-2 gap-4">
+      <label class="text-sm font-bold">رشته
+        <select name="sport" class="field mt-1.5">
+          <option value="">— انتخاب کنید —</option>
+          <option value="tennis" {% if partner and partner.sport=='tennis' %}selected{% endif %}>تنیس</option>
+          <option value="beach_tennis" {% if partner and partner.sport=='beach_tennis' %}selected{% endif %}>تنیس ساحلی</option>
+          <option value="paddle" {% if partner and partner.sport=='paddle' %}selected{% endif %}>پدل</option>
+        </select>
+      </label>
+      <label class="text-sm font-bold">سطح
+        <select name="level" class="field mt-1.5">
+          {% for key, label in fa_level.items() %}
+            <option value="{{ key }}" {% if partner and partner.level==key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <fieldset class="md:col-span-2">
+        <legend class="text-sm font-bold mb-2">نوع بازی که ارائه می‌دهم <span class="text-rose-700">(اجباری)</span></legend>
+        <p class="text-xs text-sand-500 font-bold mb-3 leading-6">همین انتخاب تعیین می‌کند پروفایل تو برای چه کسانی نمایش داده شود: اگر «تکی» بزنی فقط به کسانی که بازی تکی می‌خواهند نشان داده می‌شوی، و همین‌طور برای دوبل.</p>
+        <div class="choice-grid">
+          <label class="choice"><input type="radio" name="play_type" value="singles" {% if partner and partner.play_type=='singles' %}checked{% endif %}><span><b>فقط تکی</b><small>فقط برای کسانی که بازی تکی می‌خواهند</small></span></label>
+          <label class="choice"><input type="radio" name="play_type" value="doubles" {% if partner and partner.play_type=='doubles' %}checked{% endif %}><span><b>فقط دوبل</b><small>فقط برای کسانی که بازی دوبل می‌خواهند</small></span></label>
+          <label class="choice"><input type="radio" name="play_type" value="both" {% if partner and partner.play_type=='both' %}checked{% endif %}><span><b>هر دو</b><small>در جستجوی تکی و دوبل دیده می‌شوی</small></span></label>
+        </div>
+      </fieldset>
+      <label class="text-sm font-bold">سال‌های سابقه
+        <input name="years_experience" type="number" min="0" max="60" value="{{ partner.years_experience if partner else 0 }}"
+               class="field mt-1.5" dir="ltr">
+      </label>
+      <label class="text-sm font-bold">قیمت هر ساعت (تومان)
+        <input name="hourly_price" type="number" min="300000" max="600000" step="5000"
+               value="{{ partner.hourly_price if partner else 400000 }}"
+               class="field mt-1.5" dir="ltr">
+      </label>
+      <label class="text-sm font-bold">محل بازی
+        <input name="play_location" value="{{ partner.play_location if partner else 'یزد' }}"
+               class="field mt-1.5">
+      </label>
+      <label class="text-sm font-bold flex items-center gap-2 mt-2 md:col-span-1">
+        <input type="checkbox" name="offers_friendly" {% if partner and partner.offers_friendly %}checked{% endif %}
+               class="w-5 h-5 accent-ball-600">
+        هم‌بازی دوستانه رایگان هم ارائه می‌دهم
+      </label>
+      <label class="text-sm font-bold md:col-span-2">درباره من
+        <textarea name="bio" rows="3" class="field mt-1.5">{{ partner.bio if partner else '' }}</textarea>
+      </label>
+    </div>
+  </div>
+
+  <button class="btn btn-primary px-10 py-3.5">ذخیره پروفایل</button>
+</form>
+
+<script>
+  // اگر بخش پارتنر پر شود (رشته انتخاب شود)، انتخاب «تکی / دوبل / هر دو» اجباری می‌شود
+  (function () {
+    var sport = document.querySelector('select[name="sport"]');
+    var radios = document.querySelectorAll('input[name="play_type"]');
+    function sync() { radios.forEach(function (r) { r.required = !!sport.value; }); }
+    sport.addEventListener('change', sync);
+    sync();
+  })();
+</script>
+{% endblock %}

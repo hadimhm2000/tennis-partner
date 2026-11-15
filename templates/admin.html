@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}پنل ادمین — {{ app_name }}{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold text-sand-900 mb-5">پنل مدیریت</h1>
+
+<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+  <div class="stat-card"><div class="text-sand-500 text-xs font-bold relative">کاربران</div><div class="text-2xl font-bold mt-1 relative">{{ summary.users }}</div></div>
+  <div class="stat-card"><div class="text-sand-500 text-xs font-bold relative">پارتنرها</div><div class="text-2xl font-bold mt-1 relative">{{ summary.partners }}</div></div>
+  <div class="stat-card"><div class="text-sand-500 text-xs font-bold relative">رزروها</div><div class="text-2xl font-bold mt-1 relative">{{ summary.bookings }}</div></div>
+  <div class="stat-card"><div class="text-sand-500 text-xs font-bold relative">دعوت‌های دوبل باز</div><div class="text-2xl font-bold mt-1 relative">{{ summary.doubles }}</div></div>
+  <div class="stat-card"><div class="text-sand-500 text-xs font-bold relative">درآمد کارمزد</div><div class="text-2xl font-bold text-ball-700 mt-1 relative">{{ totals.commission_income|toman }}</div></div>
+</div>
+
+<div class="grid md:grid-cols-2 gap-4 mb-6">
+  <div class="card p-5">
+    <h2 class="font-bold mb-2">وضعیت مالی</h2>
+    <table class="data-table w-full text-sm">
+      <tr><td class="py-1.5 text-sand-500 font-bold">مجموع شارژها</td><td class="font-bold">{{ totals.topups|toman }}</td></tr>
+      <tr><td class="py-1.5 text-sand-500 font-bold">مجموع برداشت‌ها</td><td class="font-bold">{{ totals.withdrawals|toman }}</td></tr>
+      <tr><td class="py-1.5 text-sand-500 font-bold">جمع موجودی کیف پول‌ها</td><td class="font-bold">{{ totals.balances_sum|toman }}</td></tr>
+      <tr><td class="py-1.5 text-sand-500 font-bold">پول نزد پلتفرم (escrow)</td><td class="font-bold text-sky-700">{{ totals.escrow|toman }}</td></tr>
+    </table>
+    <p class="text-xs text-sand-500 mt-2 font-bold">بقای پول: شارژ − برداشت = موجودی‌ها + escrow (در تست‌ها هر لحظه بررسی می‌شود)</p>
+  </div>
+  <div class="card p-5">
+    <h2 class="font-bold mb-2">رزروها بر اساس وضعیت</h2>
+    <table class="data-table w-full text-sm">
+      {% for status, count in statuses.items() %}
+      <tr><td class="py-1.5 font-bold"><span class="badge badge-stone">{{ fa_status.get(status, status) }}</span></td><td class="font-bold">{{ count }}</td></tr>
+      {% endfor %}
+    </table>
+    <form method="post" action="/ui/admin/maintenance" class="mt-4">
+      <button class="btn btn-outline btn-sm">اجرای انقضا و یادآوری‌ها</button>
+    </form>
+  </div>
+</div>
+
+<div class="card p-5 mb-6">
+  <h2 class="font-bold mb-3">درخواست‌های برداشت</h2>
+  {% if not withdrawals %}<p class="text-sm text-sand-500 font-bold">درخواستی نیست.</p>{% endif %}
+  <div class="space-y-2">
+    {% for w in withdrawals %}
+    <div class="flex items-center justify-between border border-sand-100 rounded-lg px-4 py-2.5 flex-wrap gap-2">
+      <div class="text-sm font-bold">
+        <b>{{ w.user.full_name or w.user.mobile }}</b> — {{ w.amount|toman }}
+        <span class="badge badge-stone mr-1">{{ fa_withdrawal_status.get(w.status, w.status) }}</span>
+        {% if w.sheba %}<span class="text-xs text-sand-500 mr-1" dir="ltr">{{ w.sheba }}</span>{% endif %}
+      </div>
+      {% if w.status == 'pending' %}
+      <div class="flex gap-2">
+        <form method="post" action="/ui/admin/withdrawals/{{ w.id }}/settle" class="flex gap-1">
+          <input name="note" placeholder="شماره پیگیری" class="field !py-1 !px-2 text-xs w-32">
+          <button class="btn btn-primary btn-sm">تسویه شد</button>
+        </form>
+        <form method="post" action="/ui/admin/withdrawals/{{ w.id }}/reject">
+          <button class="btn btn-danger btn-sm">رد</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card p-5">
+  <h2 class="font-bold mb-3">آخرین پیامک‌ها</h2>
+  {% if not sms %}<p class="text-sm text-sand-500 font-bold">پیامکی ارسال نشده است.</p>{% endif %}
+  <div class="overflow-x-auto">
+  <table class="data-table w-full text-sm min-w-[520px]">
+    <tr class="text-sand-500 text-xs"><th class="text-right py-1">گیرنده</th><th class="text-right">زمان</th><th class="text-right">وضعیت</th><th class="text-right">متن</th></tr>
+    {% for s in sms %}
+    <tr class="border-t border-sand-100">
+      <td class="py-2 whitespace-nowrap font-bold" dir="ltr">{{ s.recipient }}</td>
+      <td class="text-sand-500 whitespace-nowrap">{{ s.created_at|shamsi_datetime }}</td>
+      <td><span class="badge badge-stone">{{ s.status }}</span></td>
+      <td class="text-sand-500 max-w-md truncate">{{ s.body }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+</div>
+{% endblock %}

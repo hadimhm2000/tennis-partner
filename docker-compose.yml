@@ -1,0 +1,89 @@
+# استقرار تولید — PostgreSQL + Redis + وب + کارگر Celery + Nginx (بخش ۲ سند)
+# اجرا:  cp .env.example .env  &&  docker compose up -d --build
+# سپس مایگریشن:  docker compose exec web alembic upgrade head
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tennis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+      POSTGRES_DB: tennis
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tennis -d tennis"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_DATABASE_URL: postgresql+psycopg://tennis:${POSTGRES_PASSWORD:-CHANGE_ME}@db:5432/tennis
+      APP_REDIS_URL: redis://redis:6379/0
+      APP_USE_CELERY: "true"
+      APP_ENVIRONMENT: production
+      APP_DEV_MODE: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    expose:
+      - "8000"
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: celery -A app.workers.celery_app worker --loglevel=info
+    env_file: .env
+    environment:
+      APP_DATABASE_URL: postgresql+psycopg://tennis:${POSTGRES_PASSWORD:-CHANGE_ME}@db:5432/tennis
+      APP_REDIS_URL: redis://redis:6379/0
+      APP_USE_CELERY: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  beat:
+    build: .
+    restart: unless-stopped
+    command: celery -A app.workers.celery_app beat --loglevel=info
+    env_file: .env
+    environment:
+      APP_DATABASE_URL: postgresql+psycopg://tennis:${POSTGRES_PASSWORD:-CHANGE_ME}@db:5432/tennis
+      APP_REDIS_URL: redis://redis:6379/0
+      APP_USE_CELERY: "true"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./static:/srv/static:ro
+    depends_on:
+      - web
+
+volumes:
+  pgdata:

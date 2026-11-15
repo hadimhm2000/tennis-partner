@@ -1,0 +1,10 @@
+{# ماکروهای مشترک — فعلاً فقط نوار ظرفیت بازی دوبل؛ تصویرسازی «دست و توپ» حذف شد #}
+
+{# جای‌های بازی دوبل: پر = مشکی، خالی = دایره‌ی خط‌چین #}
+{% macro seats(joined, capacity) -%}
+<span class="inline-flex gap-1.5" role="img" aria-label="{{ joined }} از {{ capacity }} نفر">
+  {% for i in range(capacity) %}
+    <span class="seat {{ 'seat-on' if i < joined else 'seat-off' }}"></span>
+  {% endfor %}
+</span>
+{%- endmacro %}

@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% from "_macros.html" import seats %}
+{% block title %}جستجوی همبازی — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head mb-6">
+  <span class="lp-eyebrow">رایگان</span>
+  <h1 class="text-3xl font-black text-sand-900 mt-3">جستجوی همبازی</h1>
+  <p class="text-sm text-sand-500 mt-2 font-bold leading-7 max-w-2xl">
+    همه‌ی درخواست‌های بازی رایگان اینجاست. برای تنیس، تنیس ساحلی و پدل، تکی یا دوبل، به بازی دیگران بپیوند یا خودت درخواست بگذار؛ بدون پرداخت حتی یک ریال.
+  </p>
+</div>
+
+{# ---------- فیلتر ---------- #}
+<form method="get" action="/doubles" class="filter-bar mb-7 grid sm:grid-cols-3 gap-3 items-end">
+  <label class="text-sm font-bold">رشته
+    <select name="sport" class="field mt-1.5">
+      <option value="">همه</option>
+      <option value="tennis" {% if sport=='tennis' %}selected{% endif %}>تنیس</option>
+      <option value="beach_tennis" {% if sport=='beach_tennis' %}selected{% endif %}>تنیس ساحلی</option>
+      <option value="paddle" {% if sport=='paddle' %}selected{% endif %}>پدل</option>
+    </select>
+  </label>
+  <label class="text-sm font-bold">نوع بازی
+    <select name="match_type" class="field mt-1.5">
+      <option value="">تکی و دوبل</option>
+      <option value="singles" {% if match_type=='singles' %}selected{% endif %}>فقط تکی</option>
+      <option value="doubles" {% if match_type=='doubles' %}selected{% endif %}>فقط دوبل</option>
+    </select>
+  </label>
+  <button class="btn btn-primary">نمایش درخواست‌ها</button>
+</form>
+
+{# ---------- فهرست درخواست‌های رایگان ---------- #}
+<h2 class="font-black text-xl mb-3">درخواست‌های بازی رایگان</h2>
+
+{% if not items %}
+  <div class="card p-10 text-center mb-8">
+    <div class="font-black text-sand-700">فعلاً درخواستی با این فیلتر نیست</div>
+    <p class="text-sm text-sand-500 mt-2 font-bold">اولین نفر باش! پایین صفحه درخواست بگذار تا هم‌بازی‌ها ببینند و بپیوندند.</p>
+  </div>
+{% endif %}
+
+<div class="grid md:grid-cols-2 gap-4 mb-10">
+  {% for item in items %}
+  {% set m = item.m %}
+  <div class="card card-hover p-6 {{ 'opacity-70' if m.status == 'cancelled' }}">
+    <div class="flex items-start justify-between gap-3 flex-wrap">
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="badge badge-ball">{{ fa_sport.get(m.sport, m.sport) }}</span>
+          <span class="badge badge-dark">{{ fa_match_type.get(m.match_type, m.match_type) }}</span>
+          <span class="badge
+            {{ 'badge-green' if m.status == 'full' else ('badge-rose' if m.status == 'cancelled' else 'badge-amber') }}">
+            {{ fa_dmatch_status.get(m.status, m.status) }}
+          </span>
+        </div>
+        <div class="font-black text-sand-900 mt-3 text-lg">{{ m.date|shamsi_date }} — ساعت {{ m.start_hour }}:۰۰</div>
+        <div class="text-sm text-sand-500 mt-1 font-bold">
+          {{ m.location }} • سطح {{ fa_level.get(m.level, m.level) }}
+        </div>
+        {% if m.note %}<div class="text-sm text-sand-600 mt-2 leading-7">{{ m.note }}</div>{% endif %}
+        <div class="text-xs text-sand-500 mt-2 font-bold">سازنده: {{ m.creator.full_name or m.creator.mobile }}</div>
+      </div>
+
+      <div class="text-left shrink-0">
+        <div class="mb-2" title="ظرفیت بازی">{{ seats(item.joined_count, item.capacity) }}</div>
+        <div class="text-xs text-sand-500 font-bold">{{ item.joined_count }} از {{ item.capacity }} نفر</div>
+      </div>
+    </div>
+
+    <div class="mt-4 pt-4 border-t border-sand-100 flex items-center gap-2 flex-wrap">
+      {% if m.status == 'open' and user and not item.joined %}
+        <form method="post" action="/ui/doubles/{{ m.id }}/join">
+          <button class="btn btn-accent btn-sm">پیوستن به بازی</button>
+        </form>
+      {% elif item.joined and not item.is_creator and m.status != 'cancelled' %}
+        <form method="post" action="/ui/doubles/{{ m.id }}/leave">
+          <button class="btn btn-outline btn-sm">ترک بازی</button>
+        </form>
+      {% elif not user and m.status == 'open' %}
+        <a href="/login?next=/doubles" class="btn btn-accent btn-sm">برای پیوستن وارد شوید</a>
+      {% endif %}
+      {% if item.is_creator and m.status != 'cancelled' %}
+        <form method="post" action="/ui/doubles/{{ m.id }}/cancel">
+          <button class="btn btn-danger btn-sm">لغو درخواست</button>
+        </form>
+      {% endif %}
+      {% if item.joined_count > 1 %}
+        <span class="text-xs text-sand-500 font-bold">بازیکن‌ها: {% for p in m.players %}{{ p.user.full_name or p.user.mobile }}{% if not loop.last %}، {% endif %}{% endfor %}</span>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{# ---------- پارتنرهایی که رایگان بازی می‌کنند ---------- #}
+{% if friendly_partners %}
+<div class="ball-trail mb-8"></div>
+<h2 class="font-black text-xl mb-1">پارتنرهایی که هم‌بازی رایگان ارائه می‌دهند</h2>
+<p class="text-sm text-sand-500 font-bold mb-4">این پارتنرها علاوه بر ساعت‌های پولی، بازی دوستانه‌ی رایگان هم می‌پذیرند.</p>
+<div class="grid md:grid-cols-3 gap-4 mb-10">
+  {% for p in friendly_partners %}
+  <a href="/partners/{{ p.id }}" class="card card-hover p-5 block">
+    <div class="flex items-center gap-2 flex-wrap">
+      <div class="font-black text-sand-900">{{ p.user.full_name or 'پارتنر ' + p.id|string }}</div>
+      <span class="badge badge-ball">{{ fa_sport.get(p.sport, p.sport) }}</span>
+    </div>
+    <div class="text-sm text-sand-500 mt-1.5 font-bold">سطح {{ fa_level.get(p.level, p.level) }} • {{ p.play_location }}</div>
+    <div class="mt-3 flex gap-1.5 flex-wrap">
+      <span class="badge badge-dark">{{ fa_play_type_short.get(p.play_type, p.play_type) }}</span>
+      <span class="badge badge-green">هم‌بازی رایگان</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{# ---------- ساخت درخواست ---------- #}
+<div class="ball-trail mb-8"></div>
+<div class="card p-6 md:p-7">
+  <h2 class="font-black text-xl mb-4">درخواست بازی رایگان بگذار</h2>
+  <form method="post" action="/ui/doubles/create" class="space-y-5">
+    <div>
+      <div class="text-sm font-bold mb-2">نوع بازی</div>
+      <div class="flex gap-2 flex-wrap">
+        <label class="pill-option"><input type="radio" name="match_type" value="singles" id="mt-singles"><span>تکی (یک هم‌بازی)</span></label>
+        <label class="pill-option"><input type="radio" name="match_type" value="doubles" id="mt-doubles" checked><span>دوبل</span></label>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-4">
+      <label class="text-sm font-bold">رشته
+        <select name="sport" class="field mt-1.5">
+          <option value="tennis">تنیس</option>
+          <option value="beach_tennis">تنیس ساحلی</option>
+          <option value="paddle">پدل</option>
+        </select>
+      </label>
+      <label class="text-sm font-bold">سطح موردانتظار
+        <select name="level" class="field mt-1.5">
+          {% for key, label in fa_level.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="text-sm font-bold" id="needed-wrap">چند نفر دیگر لازم داری؟
+        <select name="players_needed" id="needed-field" class="field mt-1.5">
+          <option value="1">۱ نفر</option>
+          <option value="2">۲ نفر</option>
+          <option value="3">۳ نفر</option>
+        </select>
+      </label>
+      <label class="text-sm font-bold">ساعت شروع
+        <select name="start_hour" class="field mt-1.5">
+          {% for h in range(6, 24) %}<option value="{{ h }}" {% if h == 17 %}selected{% endif %}>{{ h }}:۰۰</option>{% endfor %}
+        </select>
+      </label>
+      <label class="text-sm font-bold md:col-span-2">محل بازی
+        <input name="location" value="یزد" class="field mt-1.5">
+      </label>
+    </div>
+
+    <div>
+      <div class="text-sm font-bold mb-2">روز را انتخاب کن</div>
+      <div class="flex flex-wrap gap-2">
+        {% for d in days %}
+        <label class="pill-option">
+          <input type="radio" name="date" value="{{ d.isoformat() }}" {% if loop.first %}checked{% endif %}>
+          <span>{{ d|shamsi_date }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <label class="text-sm font-bold block">یادداشت (اختیاری)
+      <input name="note" placeholder="مثلاً: زمین شماره ۲ مجموعه غرب، راکت دارم" class="field mt-1.5">
+    </label>
+
+    <button class="btn btn-primary px-10">ثبت درخواست</button>
+    {% if not user %}<p class="text-xs text-rose-700 font-bold">برای ثبت درخواست ابتدا <a href="/login?next=/doubles" class="underline">وارد شوید</a>.</p>{% endif %}
+  </form>
+</div>
+
+<script>
+  // بازی تکی همیشه یک هم‌بازی می‌خواهد؛ انتخاب تعداد فقط برای دوبل
+  (function () {
+    var singles = document.getElementById('mt-singles');
+    var doubles = document.getElementById('mt-doubles');
+    var wrap = document.getElementById('needed-wrap');
+    var field = document.getElementById('needed-field');
+    function sync() {
+      var isSingles = singles.checked;
+      wrap.style.display = isSingles ? 'none' : '';
+      if (isSingles) field.value = '1';
+    }
+    singles.addEventListener('change', sync);
+    doubles.addEventListener('change', sync);
+    sync();
+  })();
+</script>
+{% endblock %}

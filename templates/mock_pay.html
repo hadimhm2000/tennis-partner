@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}درگاه آزمایشی — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto card p-7 mt-8 text-center border-2 border-dashed">
+  <div class="font-bold text-lg text-sand-900 mb-1">درگاه پرداخت آزمایشی</div>
+  <p class="text-sand-500 text-sm mb-1 font-bold">{{ purpose_label }}</p>
+  <p class="text-sand-500 text-xs mb-5">این صفحه جایگزین موقت درگاه واقعی است تا کل جریان پرداخت قابل تست باشد.</p>
+  <div class="text-3xl font-bold text-ball-700 mb-6">{{ payment.amount|toman }}</div>
+  <div class="flex gap-3">
+    <form method="post" action="/wallet/mock-pay/decision" class="flex-1">
+      <input type="hidden" name="authority" value="{{ payment.authority }}">
+      <input type="hidden" name="result" value="success">
+      <button class="btn btn-primary w-full py-3.5">پرداخت موفق </button>
+    </form>
+    <form method="post" action="/wallet/mock-pay/decision" class="flex-1">
+      <input type="hidden" name="authority" value="{{ payment.authority }}">
+      <input type="hidden" name="result" value="fail">
+      <button class="btn btn-danger w-full py-3.5">پرداخت ناموفق</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

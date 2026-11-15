@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}اعلان‌ها — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="flex items-center justify-between flex-wrap gap-3 mb-5">
+  <div>
+    <h1 class="text-2xl font-bold text-sand-900">اعلان‌ها</h1>
+    <p class="text-sm text-sand-500 mt-1 font-bold">هر درخواست بازی، پذیرش، لغو یا رویداد مالی، همان لحظه اینجا اعلان می‌شود.</p>
+  </div>
+  {% if unread %}
+  <form method="post" action="/notifications/read-all">
+    <button class="btn btn-outline btn-sm">همه را خواندم </button>
+  </form>
+  {% endif %}
+</div>
+
+{% if not items %}
+  <div class="card p-12 text-center">
+    <div class="font-bold text-sand-700 text-lg">هنوز اعلانی نداری</div>
+    <p class="text-sm text-sand-500 mt-2 font-bold">هر وقت درخواست بازی یا رویداد جدیدی برایت ثبت شود، همین‌جا می‌بینی.</p>
+    <a href="/partners" class="btn btn-primary btn-sm mt-5">رزرو ساعت بازی</a>
+  </div>
+{% endif %}
+
+<div class="space-y-2.5">
+  {% for n in items %}
+  <a href="{{ n.link or '/bookings' }}" class="card notif-row p-4 flex items-start gap-4 block {{ 'notif-unread' if not n.read_at }}">
+    <div class="flex-1 min-w-0">
+      <div class="font-bold text-sand-900 {{ 'text-[15px]' if not n.read_at }}">
+        {{ n.title }}
+        {% if not n.read_at %}<span class="badge badge-dark mr-1">جدید</span>{% endif %}
+      </div>
+      <div class="text-sm text-sand-600 mt-1 leading-7">{{ n.body }}</div>
+      <div class="text-[11px] text-sand-500 mt-1.5 font-bold">{{ fa_notif_kind.get(n.kind, n.kind) }} • {{ n.created_at|shamsi_datetime }}</div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

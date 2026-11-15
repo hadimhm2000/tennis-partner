@@ -1,0 +1,154 @@
+"""اسکیماهای ورودی/خروجی API — اعتبارسنجی با پیام‌های فارسی."""
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app import money
+from app.services.errors import DomainError
+
+
+class OTPRequestIn(BaseModel):
+    mobile: str = Field(..., examples=["09123456789"])
+
+    @field_validator("mobile")
+    @classmethod
+    def check_mobile(cls, v: str) -> str:
+        from app.security import normalize_mobile
+
+        return normalize_mobile(v)
+
+
+class OTPVerifyIn(OTPRequestIn):
+    code: str = Field(..., min_length=4, max_length=8)
+
+
+SHEBA_PATTERN = "IR[0-9]{24}"
+
+
+def normalize_sheba(raw: str) -> str:
+    """نرمال‌سازی شبا: حذف فاصله، یکسان‌سازی IR — معتبر: IR + ۲۴ رقم."""
+    from app.services.errors import DomainError
+
+    value = "".join((raw or "").split()).upper()
+    if not value:
+        raise DomainError("شماره شبا را وارد کنید (IR و سپس ۲۴ رقم)")
+    if not value.startswith("IR"):
+        value = "IR" + value.lstrip("irIr")
+    if len(value) != 26 or not value[2:].isdigit():
+        raise DomainError("شماره شبا معتبر نیست — باید IR به‌همراه ۲۴ رقم باشد")
+    return value
+
+
+class PartnerProfileIn(BaseModel):
+    sport: Literal["tennis", "beach_tennis", "paddle"]
+    level: Literal["beginner", "intermediate", "advanced", "pro"]
+    years_experience: int = Field(0, ge=0, le=60)
+    hourly_price: int = Field(..., gt=0)
+    play_location: str = Field("یزد", max_length=120)
+    offers_friendly: bool = False
+    play_type: Literal["singles", "doubles", "both"] = "both"
+    bio: str = Field("", max_length=2000)
+
+    @field_validator("hourly_price")
+    @classmethod
+    def check_price(cls, v: int) -> int:
+        if not (money.PRICE_MIN <= v <= money.PRICE_MAX):
+            raise DomainError(
+                f"قیمت ساعتی باید بین {money.PRICE_MIN:,} و {money.PRICE_MAX:,} تومان باشد"
+            )
+        return v
+
+
+class ProfileIn(BaseModel):
+    full_name: str = Field("", max_length=120)
+    new_mobile: str | None = None  # شماره جدید — نیازمند تأیید OTP
+    sheba: str | None = None  # شماره شبا برای برداشت — IR + ۲۴ رقم
+    partner: PartnerProfileIn | None = None
+
+    @field_validator("sheba")
+    @classmethod
+    def check_sheba(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        return normalize_sheba(v)
+
+
+class PhoneVerifyIn(BaseModel):
+    code: str = Field(..., min_length=4, max_length=8)
+
+
+class AvailabilityIn(BaseModel):
+    date: datetime  # تاریخ میلادی ISO؛ نمایش شمسی است
+    start_hour: int = Field(..., ge=0, le=23)
+    end_hour: int = Field(..., ge=1, le=24)
+
+    @field_validator("end_hour")
+    @classmethod
+    def check_hours(cls, v: int, info) -> int:
+        start = info.data.get("start_hour")
+        if start is not None and v <= start:
+            raise DomainError("ساعت پایان باید بعد از ساعت شروع باشد")
+        return v
+
+
+class BookingCreateIn(BaseModel):
+    """توجه: هیچ مبلغی از مرورگر پذیرفته نمی‌شود — قیمت از دیتابیس خوانده می‌شود (بخش ۸)."""
+    partner_id: int
+    start: datetime  # ISO 8601؛ اگر بدون منطقه زمانی باشد به‌عنوان وقت تهران گرفته می‌شود
+    friendly: bool = False
+    match_type: Literal["singles", "doubles"] = "singles"  # تکی یا دوبل
+
+
+class BookingCancelIn(BaseModel):
+    reason: str = Field("", max_length=500)
+
+
+class RateIn(BaseModel):
+    rating: int = Field(..., ge=1, le=5)
+    review: str = Field("", max_length=500)
+
+
+class TopupIn(BaseModel):
+    amount: int = Field(..., gt=0)
+
+
+class PackageIn(BaseModel):
+    partner_id: int
+
+
+class WithdrawIn(BaseModel):
+    amount: int = Field(..., gt=0)
+
+
+class WithdrawalActionIn(BaseModel):
+    note: str = Field("", max_length=255)
+
+
+class BookingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    partner_id: int
+    requester_id: int
+    start_at: datetime
+    price: int
+    commission: int
+    status: str
+    is_friendly: bool
+    match_type: str = "singles"
+    package_id: int | None = None
+    rating: int | None = None
+    review: str | None = None
+    cancel_reason: str | None = None
+
+
+class DoubleMatchIn(BaseModel):
+    """ساخت دعوت‌نامه بازی دوبل — کاملاً رایگان."""
+    sport: Literal["tennis", "beach_tennis", "paddle"]
+    date: date
+    start_hour: int = Field(..., ge=6, le=23)
+    location: str = Field("یزد", max_length=120)
+    level: Literal["beginner", "intermediate", "advanced", "pro"] = "intermediate"
+    match_type: Literal["singles", "doubles"] = "doubles"  # تکی یا دوبل
+    players_needed: int = Field(1, ge=1, le=3)
+    note: str = Field("", max_length=500)

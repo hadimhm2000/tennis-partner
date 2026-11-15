@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}زمان‌های آزاد — {{ app_name }}{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold text-sand-900 mb-5">زمان‌های آزاد من</h1>
+
+{% if not partner %}
+  <div class="card p-10 text-center text-sand-500 font-bold">
+    برای ثبت زمان آزاد ابتدا پروفایل پارتنر خود را در
+    <a href="/me/profile" class="underline text-ball-700">پروفایل</a> تکمیل کنید.
+  </div>
+{% else %}
+  <form method="post" action="/ui/availability/add" class="card p-5 mb-6 space-y-4">
+    <div>
+      <div class="font-bold text-sm mb-2">روز را انتخاب کنید</div>
+      <div class="flex flex-wrap gap-2">
+        {% for d in days %}
+        <label class="pill-option">
+          <input type="radio" name="date" value="{{ d.isoformat() }}" class="peer sr-only" {% if loop.first %}required{% endif %}>
+          <span>{{ d|shamsi_date }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="flex gap-3 items-end flex-wrap">
+      <label class="text-sm font-bold">از ساعت
+        <select name="start_hour" class="field mt-1.5">
+          {% for h in range(6, 24) %}<option value="{{ h }}">{{ h }}:۰۰</option>{% endfor %}
+        </select>
+      </label>
+      <label class="text-sm font-bold">تا ساعت
+        <select name="end_hour" class="field mt-1.5">
+          {% for h in range(7, 25) %}<option value="{{ h }}" {% if h == 23 %}selected{% endif %}>{{ h }}:۰۰</option>{% endfor %}
+        </select>
+      </label>
+      <button class="btn btn-primary px-8">ثبت بازه</button>
+    </div>
+  </form>
+
+  {% if not windows %}
+    <div class="card p-6 text-sand-500 font-bold">هنوز زمانی ثبت نکرده‌اید.</div>
+  {% endif %}
+  <div class="space-y-2">
+    {% for w in windows %}
+    <div class="card px-5 py-3 flex justify-between items-center">
+      <div>
+        <span class="badge badge-dark">{{ w.date|shamsi_date }}</span>
+        <span class="text-sand-600 text-sm font-bold mr-2">ساعت {{ w.start_hour }} تا {{ w.end_hour }}</span>
+      </div>
+      <form method="post" action="/ui/availability/{{ w.id }}/delete">
+        <button class="btn btn-danger btn-sm">حذف</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

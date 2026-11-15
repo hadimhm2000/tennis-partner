@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}{{ partner.user.full_name or 'پارتنر' }} — {{ app_name }}{% endblock %}
+{% block content %}
+
+<div class="card p-6 mb-6">
+  <div class="flex justify-between flex-wrap gap-5">
+    <div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <h1 class="text-3xl font-black text-sand-900">{{ partner.user.full_name or 'پارتنر ' + partner.id|string }}</h1>
+        <span class="badge badge-ball">{{ fa_sport.get(partner.sport, partner.sport) }}</span>
+        <span class="badge badge-dark">{{ fa_play_type.get(partner.play_type, partner.play_type) }}</span>
+      </div>
+      <p class="text-sand-600 mt-2.5 text-sm font-bold">
+        سطح {{ fa_level.get(partner.level, partner.level) }}
+        • {{ partner.years_experience }} سال سابقه • محل بازی: {{ partner.play_location }}
+      </p>
+      {% if partner.bio %}<p class="text-sand-500 text-sm mt-2 leading-7 max-w-xl">{{ partner.bio }}</p>{% endif %}
+      {% if count %}
+        <p class="mt-2.5">
+          <span class="badge badge-amber">{{ avg }} از ۵ ({{ count }} نظر)</span>
+        </p>
+      {% endif %}
+      {% if partner.offers_friendly %}
+        <span class="badge badge-green mt-3">هم‌بازی دوستانه (رایگان)</span>
+      {% endif %}
+    </div>
+
+    <div class="text-left space-y-3">
+      <div>
+        <div class="text-3xl font-bold text-ball-700">{{ partner.hourly_price|toman }}</div>
+        <div class="text-xs text-sand-500 font-bold">هر ساعت + ۷٫۵٪ کارمزد</div>
+      </div>
+      <form method="post" action="/ui/packages/buy">
+        <input type="hidden" name="partner_id" value="{{ partner.id }}">
+        <button class="btn btn-outline btn-sm">
+          بسته ۱۰ جلسه‌ای — هر جلسه {{ package_price|toman }} (۱۰٪ تخفیف)
+        </button>
+      </form>
+      {% if my_package %}
+        <p class="text-xs font-bold text-ball-700">شما {{ my_package.sessions_remaining }} جلسه اعتبار با این پارتنر دارید.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{# کیف پول و روش پرداخت #}
+<div class="banner banner-ok mb-6">
+  <span>
+    موجودی کیف پول شما: <b>{{ wallet_balance|toman }}</b> —
+    {% if wallet_balance >= booking_needed %}
+      مبلغ این رزرو ({{ booking_needed|toman }}) هنگام ثبت از کیف پول کسر می‌شود.
+    {% else %}
+      برای این رزرو {{ booking_needed|toman }} لازم است؛ اگر کیف پول کافی نباشد <b>درگاه پرداخت بانکی</b> به‌صورت خودکار باز می‌شود.
+    {% endif %}
+  </span>
+</div>
+
+<h2 class="font-bold text-lg mb-3">ساعت‌های آزاد (روزهای آینده)</h2>
+
+{% if not slots %}
+  <div class="card p-8 text-center text-sand-500 font-bold">این پارتنر هنوز زمان آزادی ثبت نکرده است.</div>
+{% endif %}
+
+{# انتخاب نوع بازی: تکی / دوبل — پیش‌فرض بر اساس play_type پارتنر #}
+{% if slots %}
+{% set default_type = 'doubles' if partner.play_type == 'doubles' else 'singles' %}
+<div class="card p-4 mb-4 flex items-center justify-between flex-wrap gap-3">
+  <div class="text-sm font-bold text-sand-800">نوع بازی خود را انتخاب کن:</div>
+  <div class="flex gap-2">
+    <label class="pill-option {{ 'opacity-40' if partner.play_type == 'doubles' }}" title="{{ 'این پارتنر فقط بازی دوبل ارائه می‌دهد' if partner.play_type == 'doubles' else '' }}">
+      <input type="radio" name="global_match_type" value="singles"
+             {{ 'checked' if default_type == 'singles' }}
+             {{ 'disabled' if partner.play_type == 'doubles' }}
+             onchange="setMatchType('singles')">
+      <span>تکی (سینگل)</span>
+    </label>
+    <label class="pill-option {{ 'opacity-40' if partner.play_type == 'singles' }}" title="{{ 'این پارتنر فقط بازی تکی ارائه می‌دهد' if partner.play_type == 'singles' else '' }}">
+      <input type="radio" name="global_match_type" value="doubles"
+             {{ 'checked' if default_type == 'doubles' }}
+             {{ 'disabled' if partner.play_type == 'singles' }}
+             onchange="setMatchType('doubles')">
+      <span>دوبل (دابل)</span>
+    </label>
+  </div>
+</div>
+{% endif %}
+
+<div class="space-y-3">
+  {% for day in slots %}
+  <div class="card p-4">
+    <div class="font-bold mb-3 flex items-center gap-2">
+      <span class="badge badge-dark">{{ day.date|shamsi_date }}</span>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      {% for s in day.hours %}
+        {% if s.past or s.booked %}
+          <span class="slot-taken">
+            {{ s.h }}:۰۰ {% if s.booked %}— رزرو شده{% endif %}
+          </span>
+        {% else %}
+          <form method="post" action="/ui/bookings" class="inline">
+            <input type="hidden" name="partner_id" value="{{ partner.id }}">
+            <input type="hidden" name="date" value="{{ day.date.isoformat() }}">
+            <input type="hidden" name="hour" value="{{ s.h }}">
+            <input type="hidden" name="match_type" value="{{ default_type }}" data-match-type>
+            <button class="slot-btn">{{ s.h }}:۰۰</button>
+          </form>
+        {% endif %}
+      {% endfor %}
+      {% if partner.offers_friendly %}
+        <form method="post" action="/ui/bookings" class="inline">
+          <input type="hidden" name="partner_id" value="{{ partner.id }}">
+          <input type="hidden" name="date" value="{{ day.date.isoformat() }}">
+          <input type="hidden" name="hour" value="{{ day.hours[0].h }}">
+          <input type="hidden" name="friendly" value="true">
+          <button class="btn btn-soft btn-sm">هم‌بازی دوستانه رایگان — {{ day.hours[0].h }}:۰۰</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if slots %}
+<script>
+  // انتخاب سراسری تکی/دوبل روی همه فرم‌های رزرو
+  function setMatchType(kind) {
+    document.querySelectorAll('[data-match-type]').forEach(inp => { inp.value = kind; });
+  }
+</script>
+{% endif %}
+{% endblock %}

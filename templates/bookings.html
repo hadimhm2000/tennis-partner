@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}رزروهای من — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="flex items-center justify-between flex-wrap gap-3 mb-5">
+  <h1 class="text-2xl font-bold text-sand-900">رزروهای من</h1>
+  <div class="flex gap-2 text-sm flex-wrap">
+    <a href="/bookings?role=requester&when=upcoming" class="btn btn-sm {{ 'btn-primary' if role=='requester' and when=='upcoming' else 'btn-outline' }}">بازیکن / پیشِ رو</a>
+    <a href="/bookings?role=requester&when=past" class="btn btn-sm {{ 'btn-primary' if role=='requester' and when=='past' else 'btn-outline' }}">بازیکن / گذشته</a>
+    <a href="/bookings?role=partner&when=upcoming" class="btn btn-sm {{ 'btn-primary' if role=='partner' and when=='upcoming' else 'btn-outline' }}">پارتنر / پیشِ رو</a>
+    <a href="/bookings?role=partner&when=past" class="btn btn-sm {{ 'btn-primary' if role=='partner' and when=='past' else 'btn-outline' }}">پارتنر / گذشته</a>
+  </div>
+</div>
+
+{# ---------- تأییدیه برجسته: درخواست و رزرو ثبت شد ---------- #}
+{% if just_created %}
+<div class="booking-hero-success mb-6" role="status">
+  <div>
+    <div>
+      <h2 class="text-xl md:text-2xl font-bold leading-9">درخواست شما ثبت و مبلغ آن رزرو شد</h2>
+      <div class="mt-2 font-bold leading-8 text-sm md:text-base">
+        رزرو شماره <b>{{ just_created.id }}</b> برای
+        <b>{{ just_created.start_at|shamsi_datetime }}</b>
+        ({{ fa_match_type.get(just_created.match_type, just_created.match_type) }}) ثبت شد
+        و همین حالا به‌عنوان <b>اعلان جدید</b> برای پارتنر ارسال گردید.
+        مبلغ بازی تا زمان پاسخ نزد سایت نگه داشته می‌شود؛ رد یا انقضا = بازگشت کامل.
+      </div>
+      <div class="mt-3 flex gap-2 flex-wrap">
+        <span class="badge">وضعیت: در انتظار پاسخ پارتنر</span>
+        {% if not just_created.is_friendly %}
+          <span class="badge">مبلغ رزرو: {{ (just_created.price + just_created.commission_payer)|toman }}</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if not items %}
+  <div class="card p-10 text-center text-sand-500 font-bold">
+    موردی نیست. <a href="/partners" class="underline text-ball-700">رزرو جدید</a>
+  </div>
+{% endif %}
+
+<div class="space-y-3">
+  {% for item in items %}
+  {% set b = item.b %}
+  <div class="card p-5">
+    <div class="flex justify-between flex-wrap gap-3">
+      <div>
+        <div class="font-bold text-sand-900">{{ b.start_at|shamsi_datetime }}</div>
+        <div class="text-sm text-sand-500 mt-1 font-bold">
+          {% if role == 'requester' %}
+            پارتنر: {{ b.partner.user.full_name or b.partner.user.mobile }}
+          {% else %}
+            بازیکن: {{ b.requester.full_name or b.requester.mobile }}
+          {% endif %}
+        </div>
+        <div class="mt-2.5 flex items-center gap-2 flex-wrap text-sm">
+          <span class="badge badge-stone">{{ fa_match_type.get(b.match_type, b.match_type) }}</span>
+          {% if b.is_friendly %}
+            <span class="badge badge-green">هم‌بازی دوستانه — رایگان</span>
+          {% else %}
+            <span class="badge badge-stone">قیمت: {{ b.price|toman }}</span>
+            {% if b.commission %}<span class="badge badge-stone">کارمزد ۱۵٪: {{ b.commission|toman }}</span>{% endif %}
+            {% if b.package_id %}<span class="badge badge-sky">با بسته جلسه‌ای</span>{% endif %}
+          {% endif %}
+          <span class="badge
+            {% if b.status == 'pending' %}badge-amber
+            {% elif b.status == 'accepted' %}badge-sky
+            {% elif b.status == 'done' %}badge-green
+            {% else %}badge-stone{% endif %}">
+            {{ fa_status.get(b.status, b.status) }}
+          </span>
+        </div>
+        {% if b.rating %}
+          <div class="text-sm mt-2 font-bold text-sand-600">امتیاز شما: {{ b.rating }} از ۵ {% if b.review %}— «{{ b.review }}»{% endif %}</div>
+        {% endif %}
+      </div>
+
+      <div class="flex flex-col gap-2 min-w-[170px]">
+        {% if item.can_accept %}
+          <form method="post" action="/ui/bookings/{{ b.id }}/accept"><button class="btn btn-primary btn-sm w-full">پذیرش </button></form>
+        {% endif %}
+        {% if item.can_decline %}
+          <form method="post" action="/ui/bookings/{{ b.id }}/decline"><button class="btn btn-danger btn-sm w-full">رد درخواست</button></form>
+        {% endif %}
+        {% if item.can_cancel %}
+          <form method="post" action="/ui/bookings/{{ b.id }}/cancel" onsubmit="this.reason.value=prompt('دلیل لغو (اختیاری):')||'';">
+            <input type="hidden" name="reason">
+            <button class="btn btn-outline btn-sm w-full">لغو</button>
+          </form>
+        {% endif %}
+        {% if item.auto_finish_at %}
+          <div class="text-xs font-bold text-ball-700 leading-6 max-w-[200px]">بعد از ساعت بازی، به‌صورت خودکار پایان‌یافته ثبت می‌شود؛ نیازی به تأیید نیست.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if item.can_rate %}
+    <form method="post" action="/ui/bookings/{{ b.id }}/rate" class="mt-4 pt-4 border-t border-sand-100 flex gap-2 flex-wrap items-end">
+      <label class="text-sm font-bold">امتیاز
+        <select name="rating" class="field mt-1">
+          <option value="5">۵ — عالی</option><option value="4">۴ — خوب</option>
+          <option value="3">۳ — متوسط</option><option value="2">۲ — ضعیف</option><option value="1">۱ — بد</option>
+        </select>
+      </label>
+      <label class="text-sm font-bold flex-1 min-w-[180px]">نظر
+        <input name="review" class="field mt-1" placeholder="اختیاری">
+      </label>
+      <button class="btn btn-primary btn-sm px-6">ثبت امتیاز</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

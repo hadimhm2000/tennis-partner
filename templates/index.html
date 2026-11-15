@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+{% block title %}{{ app_name }}: هم‌بازی می‌خوای؟ همین حالا پیداش کن{% endblock %}
+
+{# قیمت پیش‌فرض برگه‌ی محاسبه — همان فرمول backend (app/money.py): نیم‌به‌بالا روی ۷٫۵٪ و ۲۵٪ #}
+{% set price = 400000 %}
+{% set fee = (price * 750 * 2 + 10000) // 20000 %}
+{% set share = price - fee %}
+{% set penalty = (share * 2500 * 2 + 10000) // 20000 %}
+
+{% block main %}
+<main class="flex-1 w-full">
+
+  {% if err %}<div class="banner banner-err" role="alert" style="margin:12px var(--m)"><span>{{ err }}</span></div>{% endif %}
+  {% if ok %}<div class="banner banner-ok" role="status" style="margin:12px var(--m)"><span>{{ ok }}</span></div>{% endif %}
+
+  {# ===================== فرود ===================== #}
+  <section class="lp-hero" aria-labelledby="hero-title">
+    <div class="lp-wrap">
+      <div class="lp-hero-grid">
+        <div>
+          <span class="lp-eyebrow rise">تنیس • تنیس ساحلی • پدل</span>
+          <h1 id="hero-title" class="rise" style="--d:1">هم‌بازی می‌خوای؟<br><em>همین حالا پیداش کن</em></h1>
+          <p class="lp-sub rise" style="--d:2">تنیس، تنیس ساحلی یا پدل؛ هر وقت دلت خواست بازی کن، بدون هیچ دردسری. هم‌بازی رایگان پیدا کن یا با یک پارتنر حرفه‌ای ساعت رزرو کن.</p>
+          <div class="lp-hero-actions rise" style="--d:3">
+            <a href="/doubles" class="btn btn-accent">جستجوی همبازی (رایگان)</a>
+            <a href="{{ '/partners' if user else '/login' }}" class="btn btn-outline">دیدن پارتنرها</a>
+          </div>
+        </div>
+
+        <div class="lp-court rise" style="--d:2" aria-hidden="true">
+          <img class="court-logo" src="/static/img/logo.jpg" alt="" width="1000" height="1000">
+          <svg class="court-lines" viewBox="0 0 600 612" preserveAspectRatio="none" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".55">
+            <rect x="28" y="28" width="544" height="556" rx="22"/>
+            <path d="M28 306h544" stroke-dasharray="3 12"/>
+            <path d="M28 190h544M28 422h544M300 190v232" opacity=".6"/>
+          </svg>
+          <span class="lp-chip lp-chip-1"><i></i>هم‌بازی رایگان</span>
+          <span class="lp-chip lp-chip-2"><i></i>تکی یا دوبل، خودت انتخاب کن</span>
+        </div>
+      </div>
+
+      {# ---------- نوار جستجو ---------- #}
+      <div class="lp-search rise" style="--d:2">
+        <div class="lp-search-tabs" role="group" aria-label="نوع جستجو">
+          <button type="button" data-mode="free" aria-pressed="true">جستجوی همبازی (رایگان)</button>
+          <button type="button" data-mode="pro" aria-pressed="false">پارتنر حرفه‌ای</button>
+        </div>
+        <form id="search-form" method="get" action="/doubles" class="lp-search-form">
+          <label>رشته
+            <select name="sport" class="field mt-1.5">
+              <option value="">همه</option>
+              <option value="tennis">تنیس</option>
+              <option value="beach_tennis">تنیس ساحلی</option>
+              <option value="paddle">پدل</option>
+            </select>
+          </label>
+          <label>نوع بازی
+            <select name="match_type" id="type-field" class="field mt-1.5">
+              <option value="">تکی و دوبل</option>
+              <option value="singles">فقط تکی</option>
+              <option value="doubles">فقط دوبل</option>
+            </select>
+          </label>
+          <button class="btn btn-primary">جستجو</button>
+        </form>
+        <p class="lp-search-note" id="search-note">همه‌ی درخواست‌های بازی رایگان یک‌جا؛ هر کدام را بخواهی بپیوند.</p>
+      </div>
+    </div>
+  </section>
+
+  {# ===================== سه راه (بنتو) ===================== #}
+  <section class="lp-section" aria-labelledby="ways-title" style="padding-bottom:0">
+    <div class="lp-wrap">
+      <span class="lp-eyebrow rise">سه راه برای بازی</span>
+      <h2 id="ways-title" class="lp-h2 rise mt-3" style="--d:1">یکی را انتخاب کن</h2>
+
+      <div class="lp-bento">
+        <article class="bento bento-free rise" style="--d:1">
+          <div>
+            <h3>جستجوی همبازی</h3>
+            <p>همه‌ی درخواست‌های بازی رایگان در یک صفحه است. رشته و تکی یا دوبل را فیلتر کن، به بازی دیگران بپیوند یا خودت درخواست بگذار؛ بدون پرداخت حتی یک ریال.</p>
+          </div>
+          <div class="bento-ui" aria-hidden="true">
+            <div class="flex justify-between items-start gap-3">
+              <div>
+                <div class="flex gap-1.5 flex-wrap"><span class="badge badge-ball">پدل</span><span class="badge badge-stone">دوبل</span><span class="badge badge-amber">در جست‌وجوی هم‌بازی</span></div>
+                <div class="ui-title mt-2">ساعت ۱۷:۰۰</div>
+                <div class="ui-meta">سطح متوسط</div>
+              </div>
+              <div class="text-left">
+                <span class="inline-flex gap-1.5"><span class="seat seat-on"></span><span class="seat seat-on"></span><span class="seat seat-off"></span><span class="seat seat-off"></span></span>
+                <div class="ui-meta">۲ از ۴ نفر</div>
+              </div>
+            </div>
+          </div>
+          <a href="/doubles" class="btn btn-primary">رفتن به جستجوی همبازی</a>
+        </article>
+
+        <article class="bento bento-book rise" style="--d:2">
+          <div>
+            <h3>رزرو پارتنر</h3>
+            <p>رشته، سطح و قیمت را فیلتر کن؛ ساعت آزاد را بردار و تکی یا دوبل بودن را مشخص کن.</p>
+          </div>
+          <div class="bento-ui" aria-hidden="true">
+            <div class="flex justify-between items-start gap-3">
+              <div>
+                <div class="ui-title">پارتنر تنیس</div>
+                <div class="ui-meta">سطح متوسط • ۴ سال سابقه</div>
+              </div>
+              <div class="text-left"><div class="font-black">{{ price|toman }}</div><div class="ui-meta">هر ساعت</div></div>
+            </div>
+            <div class="mt-3 flex gap-2 flex-wrap"><span class="slot-btn">۱۶:۰۰</span><span class="slot-btn" style="background:var(--pist-400)">۱۷:۰۰</span><span class="slot-taken">۱۹:۰۰</span></div>
+          </div>
+          <a href="/partners" class="btn btn-primary">دیدن پارتنرها</a>
+        </article>
+
+        <article class="bento bento-join rise" style="--d:2">
+          <div style="flex:1 1 320px">
+            <h3>پارتنر شو</h3>
+            <p>زمان‌های آزادت را ثبت کن، قیمت ساعتی را خودت بین ۳۰۰ تا ۶۰۰ هزار تومان بگذار و مشخص کن تکی بازی می‌کنی، دوبل یا هر دو. بعد از پایان هر بازی ۹۲٫۵٪ آن در کیف پولت می‌نشیند.</p>
+          </div>
+          <a href="/me/profile" class="btn btn-accent">ثبت پروفایل پارتنر</a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  {# ===================== تکی یا دوبل ===================== #}
+  <section class="lp-section" aria-labelledby="types-title" style="padding-bottom:0">
+    <div class="lp-wrap">
+      <h2 id="types-title" class="lp-h2 rise">فقط همان بازی‌ای را ببین که می‌خواهی</h2>
+      <div class="lp-types">
+        <div class="lp-type rise" style="--d:1"><b>تکی</b><p>اگر بازی تکی انتخاب کنی فقط پارتنرها و درخواست‌هایی نشان داده می‌شوند که تکی‌اند.</p></div>
+        <div class="lp-type rise" style="--d:2"><b>دوبل</b><p>برای دوبل، فقط پارتنرها و درخواست‌های دوبل در فهرست می‌مانند و تیمت را کامل می‌کنی.</p></div>
+        <div class="lp-type rise" style="--d:3"><b>هر دو</b><p>پارتنری که هر دو را انتخاب کرده، در هر دو جستجو دیده می‌شود.</p></div>
+      </div>
+    </div>
+  </section>
+
+  {# ===================== چطور کار می‌کند ===================== #}
+  <section class="lp-how lp-section" id="how" aria-labelledby="how-title" style="margin-top:clamp(64px,8vw,120px)">
+    <div class="lp-wrap">
+      <h2 id="how-title" class="lp-h2 rise">چطور کار می‌کند؟</h2>
+      <div class="lp-steps">
+        <div class="lp-step rise" style="--d:1"><h4>ساعت را انتخاب کن</h4><p>پارتنر و ساعت آزاد را برمی‌داری؛ مبلغ از کیف پول یا درگاه پرداخت می‌شود و تا پایان بازی نزد سایت می‌ماند.</p></div>
+        <div class="lp-step rise" style="--d:2"><h4>پارتنر تأیید می‌کند</h4><p>درخواست به‌صورت اعلان برای پارتنر می‌رود. رد یا بی‌پاسخ ماندن یعنی بازگشت کامل مبلغ.</p></div>
+        <div class="lp-step rise" style="--d:3"><h4>بازی کن</h4><p>دو ساعت قبل از بازی یادآوری می‌گیری. تا پیش از بازی می‌توانی طبق قوانین لغو کنی.</p></div>
+        <div class="lp-step is-auto rise" style="--d:4"><h4>تأیید خودکار</h4><p>وقتی ساعت بازی تمام شد و لغو نشده بود، خودکار پایان‌یافته ثبت می‌شود؛ منتظر تأیید کسی نمی‌مانی.</p></div>
+      </div>
+
+      <div class="lp-slip-grid" style="margin-top:clamp(48px,6vw,88px)">
+        <div class="lp-slip-copy">
+          <h3 class="lp-h2 rise" style="font-size:clamp(1.5rem,2.6vw,2.2rem)">حساب‌وکتاب شفاف</h3>
+          <p class="rise" style="--d:1">قیمت ساعتی را جابه‌جا کن و سهم هر طرف را روی برگه ببین.
+            <a href="/rules" class="underline font-black">متن کامل قوانین</a></p>
+          <div class="lp-price rise" style="--d:2">
+            <label for="price-range">قیمت ساعتی پارتنر</label>
+            <output id="price-out" for="price-range">{{ price|toman }}</output>
+            <input id="price-range" type="range" min="300000" max="600000" step="10000" value="{{ price }}" aria-describedby="price-scale">
+            <div class="lp-scale" id="price-scale"><span>۳۰۰ هزار تومان</span><span>۶۰۰ هزار تومان</span></div>
+          </div>
+        </div>
+
+        <div class="lp-slip-wrap rise" style="--d:2">
+          <div class="lp-slip" role="group" aria-label="برگه‌ی محاسبه‌ی یک رزرو">
+            <h3>هنگام رزرو</h3>
+            <div class="slip-row"><span>قیمت یک ساعت بازی</span><i></i><b data-v="price">{{ price|toman }}</b></div>
+            <div class="slip-row"><span>کارمزد بازیکن (۷٫۵٪)</span><i></i><b data-v="fee">{{ fee|toman }}</b></div>
+            <div class="slip-row"><span>پرداخت از کیف پول یا درگاه</span><i></i><b data-v="pay">{{ (price + fee)|toman }}</b></div>
+
+            <h3>پایان بازی</h3>
+            <div class="slip-row"><span>کارمزد از سهم پارتنر (۷٫۵٪)</span><i></i><b data-v="fee">{{ fee|toman }}</b></div>
+            <div class="slip-row"><span>واریز به کیف پول پارتنر</span><i></i><b data-v="share">{{ share|toman }}</b></div>
+
+            <h3>اگر بازی لغو شد</h3>
+            <div class="slip-row"><span>بیش از ۲۴ ساعت مانده</span><i></i><b>بدون جریمه</b></div>
+            <div class="slip-row"><span>کمتر از ۲۴ ساعت مانده</span><i></i><b data-v="penalty">{{ penalty|toman }}</b></div>
+
+            <div class="slip-total"><span>پارتنر دریافت می‌کند</span><b data-v="share">{{ share|toman }}</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {# ===================== دعوت پایانی ===================== #}
+  <section class="lp-section" aria-labelledby="cta-title" style="padding-bottom:0">
+    <div class="lp-wrap">
+      <div class="lp-cta-box rise">
+        <div class="lp-cta-copy">
+          <h2 id="cta-title">همین الان شروع کن</h2>
+          <p>ورود فقط با شماره موبایل و کد پیامکی است. قوانین را یک‌بار می‌پذیری و دیگر وسط کار از تو پرسیده نمی‌شود.</p>
+          <a href="{{ '/doubles' if user else '/login' }}" class="btn btn-primary">{% if user %}جستجوی همبازی{% else %}شروع با شماره موبایل{% endif %}</a>
+        </div>
+        <div class="lp-cta-art"><img src="/static/img/logo.jpg" alt="لوگوی هم‌بازی تنیس: توپ و راکت" width="1000" height="1000" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(function () {
+  // ورود جزئی هر بخش؛ اگر اسکریپت کار نکند همه‌چیز دیده می‌شود
+  try {
+    var els = document.querySelectorAll('.rise');
+    if (!('IntersectionObserver' in window)) { els.forEach(function (e) { e.classList.add('in'); }); }
+    else {
+      var io = new IntersectionObserver(function (items) {
+        items.forEach(function (it) { if (it.isIntersecting) { it.target.classList.add('in'); io.unobserve(it.target); } });
+      }, { threshold: 0.12 });
+      els.forEach(function (e) { io.observe(e); });
+    }
+  } catch (err) { document.querySelectorAll('.rise').forEach(function (e) { e.classList.add('in'); }); }
+
+  // نوار جستجو: همبازی رایگان ↔ پارتنر حرفه‌ای
+  var form = document.getElementById('search-form');
+  var typeField = document.getElementById('type-field');
+  var note = document.getElementById('search-note');
+  document.querySelectorAll('.lp-search-tabs button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var free = btn.dataset.mode === 'free';
+      document.querySelectorAll('.lp-search-tabs button').forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+      form.action = free ? '/doubles' : '/partners';
+      typeField.name = free ? 'match_type' : 'play_type';
+      note.textContent = free
+        ? 'همه‌ی درخواست‌های بازی رایگان یک‌جا؛ هر کدام را بخواهی بپیوند.'
+        : 'پارتنرهای حرفه‌ای با قیمت ساعتی؛ فقط پارتنرهایی که نوع بازی‌ات را ارائه می‌دهند نشان داده می‌شوند.';
+    });
+  });
+
+  // برگه‌ی محاسبه: همان فرمول app/money.py — نیم‌به‌بالا
+  var range = document.getElementById('price-range');
+  if (!range) return;
+  var nf = new Intl.NumberFormat('fa-IR');
+  function t(n) { return nf.format(n) + ' تومان'; }
+  function half(num, den) { return Math.floor((num * 2 + den) / (2 * den)); }
+  function update() {
+    var price = parseInt(range.value, 10);
+    var fee = half(price * 750, 10000);
+    var share = price - fee;
+    var vals = { price: price, fee: fee, pay: price + fee, share: share, penalty: half(share * 2500, 10000) };
+    document.getElementById('price-out').textContent = t(price);
+    document.querySelectorAll('[data-v]').forEach(function (el) { el.textContent = t(vals[el.dataset.v]); });
+  }
+  range.addEventListener('input', update);
+})();
+</script>
+{% endblock %}
+
+{% block footer %}
+<footer class="lp-footer">
+  <div class="lp-wrap">
+    <div class="lp-footer-top">
+      <p>هم‌بازی رایگان، پارتنر حرفه‌ای؛ تنیس، تنیس ساحلی و پدل</p>
+      <a href="#">بازگشت به بالا</a>
+    </div>
+  </div>
+  <div class="lp-wrap">
+    <span class="lp-footer-name" aria-hidden="true">{{ app_name }}</span>
+    <div class="lp-footer-meta">
+      <span><a href="/doubles">جستجوی همبازی</a> &nbsp;•&nbsp; <a href="/partners">پارتنرها</a> &nbsp;•&nbsp; <a href="/rules">قوانین لغو و جریمه</a></span>
+      <span>© {{ now_year }} {{ app_name }}</span>
+    </div>
+  </div>
+</footer>
+{% endblock %}
