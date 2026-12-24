@@ -295,11 +295,18 @@ def test_rules_gate_middleware_shows_rules_once(client):
     db = SessionLocal()
     u = db.get(User, user["id"])
     u.accepted_rules_at = None
+    u.password_hash = None
     db.commit()
     db.close()
 
-    # صفحه HTML با کوکی توکن → ریدایرکت به قوانین
+    # اول تعیین رمز، بعد قوانین
     token = headers["Authorization"].split(" ", 1)[1]
+    r = client.get("/partners", cookies={"token": token}, follow_redirects=False, headers={"Accept": "text/html"})
+    assert r.status_code == 303 and r.headers["location"] == "/password?next=/partners"
+    db = SessionLocal()
+    db.get(User, user["id"]).password_hash = "test"
+    db.commit()
+    db.close()
     r = client.get("/partners", cookies={"token": token}, follow_redirects=False,
                    headers={"Accept": "text/html"})
     assert r.status_code == 303

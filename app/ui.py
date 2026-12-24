@@ -14,6 +14,7 @@ from app.utils.tz import (
     fa_hour,
     format_shamsi_date,
     format_shamsi_datetime,
+    format_shamsi_time,
     naive_utc_to_tehran,
     shamsi_parts,
     to_jalali,
@@ -55,6 +56,9 @@ templates.env.globals.update(
     fa_play_type=fmt.FA_PLAY_TYPE,
     fa_match_type=fmt.FA_MATCH_TYPE,
     fa_notif_kind=fmt.FA_NOTIF_KIND,
+    fa_credential=fmt.FA_CREDENTIAL,
+    fa_class_format=fmt.FA_CLASS_FORMAT,
+    fa_plan=fmt.FA_PLAN,
     mask_sheba=fmt.mask_sheba,
 )
 templates.env.filters.update(
@@ -62,6 +66,8 @@ templates.env.filters.update(
     signed_toman=fmt.signed_toman,
     fa=fmt.fa_text,
     hour=fa_hour,
+    shamsi_time=format_shamsi_time,
+    duration=fmt.duration,
     shamsi_date=format_shamsi_date,
     shamsi_datetime=format_shamsi_datetime,
     shamsi_parts=shamsi_parts,
@@ -119,12 +125,15 @@ def wants_html(request: Request) -> bool:
 
 def render(request: Request, template_name: str, db=None, user=None, status_code: int = 200, **context):
     """رندر با زمینه مشترک: کاربر جاری، شمار اعلان‌های خوانده‌نشده و پیام یک‌بارمصرف."""
-    unread = 0
+    unread = messages = 0
     if user is not None and db is not None:
         from app.services.notifications import unread_count
 
+        from app.services import chat
+
         unread = unread_count(db, user.id)
-    context.update(user=user, notif_unread=unread)
+        messages = chat.unread_count(db, user)
+    context.update(user=user, notif_unread=unread, msg_unread=messages)
     context.setdefault("flash", _read_flash(request))
     context.setdefault("form", {})
     context.setdefault("errors", {})

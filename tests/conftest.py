@@ -74,6 +74,7 @@ def make_user(db, name="بازیکن تست", role="player", accept_rules=True) 
     user = User(mobile=_next_mobile(), full_name=name, phone_verified=True, role=role)
     if accept_rules:
         user.accepted_rules_at = utcnow()
+        user.password_hash = "test"  # رمز و قوانین هر دو تمام؛ خود رمز در test_password.py آزموده می‌شود
     db.add(user)
     db.flush()
     wallet_service.ensure_wallet(db, user)

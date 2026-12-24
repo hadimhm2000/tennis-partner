@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ app_name }}: هم‌بازی و پارتنر تنیس، تنیس ساحلی و پدل{% endblock %}
+{% block title %}{{ app_name }}: هم‌بازی، پارتنر و مربی تنیس، تنیس ساحلی، پدل و پیکل‌بال{% endblock %}
 {% block body %}
 <main id="main">
   {% if flash %}<div class="wide" style="margin-block-start:16px"><div class="flash flash-{{ flash.kind }}" role="status">{{ flash.text|fa }}</div></div>{% endif %}
@@ -9,7 +9,7 @@
     <div class="hero-in">
       <div class="hero-side">
         <h1 id="hero-title">آن طرف تور هنوز خالی است</h1>
-        <p>هم‌بازی رایگان پیدا کنید یا یک ساعت با پارتنر تمرینی رزرو کنید؛ تنیس، تنیس ساحلی یا پدل.</p>
+        <p>هم‌بازی رایگان پیدا کنید یا یک ساعت با پارتنر تمرینی رزرو کنید؛ تنیس، تنیس ساحلی، پدل یا پیکل‌بال.</p>
       </div>
       <div class="hero-side">
         <form action="/doubles" method="get" class="hero-panel stack">
@@ -24,7 +24,7 @@
             </div>
           </fieldset>
           <button class="btn btn-w">پیدا کردن هم‌بازی رایگان</button>
-          <button class="btn btn-line btn-w" formaction="/partners" style="border-color:var(--control)">دیدن پارتنرهای ساعتی</button>
+          <button class="btn btn-line btn-w" formaction="/partners" style="border-color:var(--control)">رزرو پارتنر تمرینی</button>
         </form>
       </div>
     </div>
@@ -41,6 +41,13 @@
     {% endif %}
   </div></section>
 
+  {% if coaches %}<section class="band" style="padding-block-start:0" aria-labelledby="coaches"><div class="wide">
+    <h2 id="coaches">مربی پیدا کنید</h2>
+    <p class="band-lead">سابقه، مدارک و نظر شاگردها را ببینید و برای هماهنگی کلاس مستقیم پیام بدهید.</p>
+    <div class="grid">{% for c in coaches %}{{ ui.coach_card(c, coach_ratings.get(c.id, (0, 0))) }}{% endfor %}</div>
+    <p style="margin-block-start:20px"><a href="/coaches" class="btn btn-dark">همه مربیان</a></p>
+  </div></section>{% endif %}
+
   <section class="band pitch" aria-labelledby="how"><div class="wide">
     <h2 id="how">رزرو پارتنر چطور پیش می‌رود</h2>
     <p class="band-lead">پول شما تا پایان بازی نزد سایت می‌ماند و بعد به پارتنر می‌رسد.</p>
@@ -55,10 +62,9 @@
   <section class="band" aria-labelledby="calc"><div class="wide calc">
     <div class="stack">
       <h2 id="calc">چقدر می‌پردازید و چقدر به پارتنر می‌رسد</h2>
-      <div><label for="price-range" class="strong">قیمت هر ساعت پارتنر</label>
-        <output for="price-range" data-v="price">{{ 400000|toman }}</output>
-        <input id="price-range" type="range" min="300000" max="600000" step="10000" value="400000">
-        <div class="between small muted"><span>۳۰۰ هزار</span><span>۶۰۰ هزار</span></div></div>
+      <div class="f" style="max-width:340px"><label for="calc-price">قیمت هر ساعت پارتنر</label>
+        <div class="unit"><input class="in" id="calc-price" inputmode="numeric" data-money value="400000" autocomplete="off"><span>تومان</span></div>
+        <p class="hint">هر پارتنر قیمتش را خودش تعیین می‌کند. عدد را عوض کنید تا حساب آن را ببینید.</p></div>
     </div>
     <div class="ticket"><div class="ticket-body" style="border:0"><dl class="bill">
       <div><dt>قیمت یک ساعت</dt><dd data-v="price">{{ 400000|toman }}</dd></div>
@@ -70,8 +76,12 @@
   </div></section>
 
   <section class="band invite"><div class="wide between" style="flex-wrap:wrap">
-    <div><h2>خودتان پارتنر تمرینی هستید؟</h2><p style="max-width:52ch">ساعت‌های آزادتان را ثبت کنید و قیمت را بین ۳۰۰ تا ۶۰۰ هزار تومان خودتان تعیین کنید.</p></div>
+    <div><h2>خودتان پارتنر تمرینی هستید؟</h2><p style="max-width:52ch">رشته‌ها و ساعت‌های آزادتان را ثبت کنید و قیمت هر رشته را خودتان تعیین کنید.</p></div>
     <a href="/me/profile#partner" class="btn btn-dark">ثبت پروفایل پارتنر</a>
+  </div></section>
+  <section class="band coach-invite"><div class="wide between" style="flex-wrap:wrap">
+    <div><h2>مربی هستید؟</h2><p style="max-width:56ch">شاگردها، ساعت زمین و حساب‌هایتان را یک جا نگه دارید؛ ساعت هر کلاس خودکار به شاگرد خبر داده می‌شود. {{ trial_days|fa }} روز اول رایگان، بعد ماهی {{ monthly|toman }}.</p></div>
+    <a href="/coach" class="btn">ساختن صفحه مربی</a>
   </div></section>
 </main>
 {% endblock %}

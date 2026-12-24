@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}مربیان — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>مربیان</h1><p>سابقه، مدارک و قیمت را ببینید و برای هماهنگی کلاس به مربی پیام بدهید.</p></div></div>
+<nav class="tabs" aria-label="رشته"><a href="/coaches{% if q %}?q={{ q|urlencode }}{% endif %}" {% if not sport %}aria-current="true"{% endif %}>همه رشته‌ها</a>{% for k, l in fa_sport.items() %}<a href="/coaches?sport={{ k }}{% if q %}&q={{ q|urlencode }}{% endif %}" {% if sport == k %}aria-current="true"{% endif %}>{{ l }}</a>{% endfor %}</nav>
+<form method="get" action="/coaches" class="row" role="search" style="margin-block-end:20px;max-width:520px">{% if sport %}<input type="hidden" name="sport" value="{{ sport }}">{% endif %}<input class="in" type="search" name="q" value="{{ q }}" maxlength="60" placeholder="نام مربی، شهر یا باشگاه" aria-label="جست‌وجوی مربی"><button class="btn btn-dark">جست‌وجو</button></form>
+{% if coaches %}<div class="grid">{% for c in coaches %}{{ ui.coach_card(c, ratings.get(c.id, (0, 0))) }}{% endfor %}</div>
+{% else %}<div class="empty">{{ ui.court(sport or 'tennis', 'singles', 1) }}<h3>{{ 'مربی‌ای با این مشخصات پیدا نشد' if q or sport else 'هنوز مربی‌ای ثبت نشده است' }}</h3><p>{% if q or sport %}رشته یا کلمه جست‌وجو را عوض کنید.{% else %}اگر مربی هستید، صفحه‌تان را بسازید تا بازیکن‌ها پیدایتان کنند.{% endif %}</p>{% if q or sport %}<a href="/coaches" class="btn">همه مربیان</a>{% else %}<a href="/coach" class="btn">ساختن صفحه مربی</a>{% endif %}</div>{% endif %}
+{% endblock %}

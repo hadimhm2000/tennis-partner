@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}میز کار مربی — {{ app_name }}{% endblock %}
+{% block content %}
+{% if not coach.is_active %}<div class="flash flash-err"><span>اشتراک شما تمام شده است. اطلاعاتتان محفوظ است ولی کلاس و شاگرد تازه ثبت نمی‌شود و صفحه‌تان دیده نمی‌شود. <a href="/coach/subscription">تمدید اشتراک</a></span></div>
+{% elif days_left <= 5 %}<div class="flash flash-warn"><span>{{ days_left|fa ~ ' روز' if days_left else 'کمتر از یک روز' }} از {{ 'ماه رایگان' if coach.active_until == coach.trial_ends_at else 'اشتراک' }} شما مانده است. <a href="/coach/subscription">تمدید اشتراک</a></span></div>{% endif %}
+<div class="page-head"><h1>میز کار مربی</h1>{% if coach.is_active %}<a href="/coach/classes/new" class="btn">ثبت کلاس</a>{% endif %}</div>
+<nav class="opts-even" aria-label="بخش‌های مربی" style="gap:8px;margin-block-end:24px"><a href="/coach/students" class="btn btn-line btn-s">شاگردها</a><a href="/coach/accounting" class="btn btn-line btn-s">دفتر حساب</a><a href="/coach/profile" class="btn btn-line btn-s">صفحه مربی</a><a href="/coach/subscription" class="btn btn-line btn-s">اشتراک</a></nav>
+
+<div class="desk">
+<section><h2>هفت روز آینده</h2>
+{% if by_day %}{% for d, ks in by_day.items() %}{% set p = d|shamsi_parts %}<h3 style="margin-block:16px 8px">{{ p.relative }}{% if p.relative in ('امروز', 'فردا') %}، {{ d|shamsi_date(true) }}{% else %} {{ p.day }} {{ p.month }}{% endif %}</h3><div class="items">{% for k in ks %}<a href="/coach/classes/{{ k.id }}" class="item"><b class="num class-time" data-sport="{{ k.sport }}">{{ k.start_at|tehran|shamsi_time }}</b><span class="grow"><b>{% for s in k.seats %}{{ s.student.name }}{% if not loop.last %}، {% endif %}{% endfor %}</b><span class="small muted" style="display:block">{{ k.minutes|duration }}، {{ k.location|fa }}</span></span>{% if k.is_held %}<span class="tag">برگزار شد</span>{% endif %}<span class="chev">{{ ui.icon('next', 18) }}</span></a>{% endfor %}</div>{% endfor %}
+{% else %}<div class="empty" style="margin-block-start:14px"><h3>کلاسی در این هفته نیست</h3>{% if students %}<p>کلاس را ثبت کنید تا ساعتش خودکار به شاگرد خبر داده شود.</p><a href="/coach/classes/new" class="btn">ثبت کلاس</a>{% else %}<p>اول شاگردتان را با شماره موبایل اضافه کنید، بعد برایش کلاس بگذارید.</p><a href="/coach/students#new" class="btn">افزودن شاگرد</a>{% endif %}</div>{% endif %}</section>
+
+<aside class="stack">
+  {% if messages %}<div class="card stack-s"><h2>پیام‌های تازه</h2>{% for i in messages %}<a href="/messages/{{ i.conv.id }}#last" class="between"><b>{{ i.other.display_name }}</b><span class="tag tag-dark">{{ i.unread|fa }}</span></a>{% endfor %}</div>{% endif %}
+  <div class="card"><div class="between"><h2>{{ month }}</h2><a href="/coach/accounting" class="link">دفتر حساب</a></div><dl class="bill" style="margin-block-start:10px"><div><dt>جلسه برگزارشده</dt><dd>{{ accounts.sessions|fa }}</dd></div><div><dt>ساعت زمین</dt><dd>{{ accounts.minutes|duration }}</dd></div><div><dt>دریافتی</dt><dd>{{ accounts.received|toman }}</dd></div><div><dt>هزینه‌ها</dt><dd>{{ (accounts.courts + accounts.other)|toman }}</dd></div><div class="total"><dt>خالص</dt><dd>{{ accounts.net|toman }}</dd></div></dl></div>
+  {% if debtors %}<div class="card stack-s"><h2>بدهی شاگردها</h2>{% for s, v in debtors %}<a href="/coach/students/{{ s.id }}" class="between"><span>{{ s.name }}</span><b class="neg nowrap">{{ v|toman }}</b></a>{% endfor %}</div>{% endif %}
+</aside></div>
+{% endblock %}

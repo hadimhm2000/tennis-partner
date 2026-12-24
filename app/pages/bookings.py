@@ -34,6 +34,14 @@ def _partner(db: Session, partner_id: int) -> PartnerProfile:
     return partner
 
 
+def _offer(partner: PartnerProfile, sport: str):
+    """رشته انتخاب‌شده با نرخ خودش؛ لینک قدیمی بدون رشته به رشته اول پارتنر می‌رسد."""
+    offer = partner.offer(sport or None)
+    if offer is None:
+        raise DomainError("این پارتنر در این رشته بازی نمی‌کند")
+    return offer
+
+
 def _slot(date: str, hour: int):
     day = parse_date_or_none(date)
     if day is None or not 0 <= hour <= 23:
@@ -41,37 +49,40 @@ def _slot(date: str, hour: int):
     return day, local_date_hour_to_utc(day, hour)
 
 
-def _price(db: Session, user: User, partner: PartnerProfile, friendly: bool) -> dict:
+def _price(db: Session, user: User, partner: PartnerProfile, friendly: bool, sport: str) -> dict:
     """صورت‌حساب رزرو — همان منطق create_booking تا عدد صفحه و عدد کسرشده یکی باشد."""
     if friendly:
         return {"session": 0, "fee": 0, "total": 0, "package": None}
-    package = packages_service.get_active_package(db, user.id, partner.id)
-    session = package.price_per_session if package else partner.hourly_price
+    package = packages_service.get_active_package(db, user.id, partner.id, sport)
+    session = package.price_per_session if package else partner.offer(sport).hourly_price
     return {
         "session": session, "fee": money.payer_commission(session),
-        "total": payments_service.booking_amount_needed(db, user, partner), "package": package,
+        "total": payments_service.booking_amount_needed(db, user, partner, sport=sport), "package": package,
     }
 
 
 @router.get("/book")
 def book_review(
     request: Request, partner_id: int, slot: str = "", match_type: str = "singles", friendly: bool = False,
-    db: Session = DbSession, user: User = CurrentUser,
+    sport: str = "", db: Session = DbSession, user: User = CurrentUser,
 ):
     """مرور رزرو — هیچ پولی پیش از دکمه این صفحه جابه‌جا نمی‌شود. slot = 2026-12-25_17"""
     partner = _partner(db, partner_id)
     if user.id == partner.user_id:
         raise DomainError("نمی‌توانید از خودتان رزرو کنید")
+    if not partner.is_listed:
+        raise DomainError("این پارتنر فعلاً رزرو نمی‌پذیرد")
     date, _, hour = slot.partition("_")
     day, start = _slot(date, int(hour) if hour.isascii() and hour.isdigit() else -1)
     friendly = friendly and partner.offers_friendly
     if partner.play_type != "both":
         match_type = partner.play_type
-    price = _price(db, user, partner, friendly)
+    offer = _offer(partner, sport)
+    price = _price(db, user, partner, friendly, offer.sport)
     wallet = wallet_service.ensure_wallet(db, user)
     shortfall = max(0, price["total"] - wallet.balance)
     return render(
-        request, "book.html", db=db, user=user, partner=partner, start=start, date=day.isoformat(),
+        request, "book.html", db=db, user=user, partner=partner, sport=offer.sport, start=start, date=day.isoformat(),
         hour=int(hour), match_type=match_type if match_type in ("singles", "doubles") else "singles",
         friendly=friendly, price=price, wallet=wallet,
         gateway=max(shortfall, settings.min_topup) if shortfall else 0,
@@ -84,20 +95,22 @@ def create_booking(
     db: Session = DbSession, user: User = CurrentUser,
     partner_id: int = Form(...), date: str = Form(...), hour: int = Form(...),
     friendly: bool = Form(False), match_type: str = Form("singles"), expected_total: int | None = Form(None),
+    sport: str = Form(""),
 ):
     partner = _partner(db, partner_id)
+    sport = _offer(partner, sport).sport
     _, start = _slot(date, hour)
     if not friendly:
-        needed = payments_service.booking_amount_needed(db, user, partner)
+        needed = payments_service.booking_amount_needed(db, user, partner, sport=sport)
         if expected_total is not None and expected_total != needed:
-            query = urlencode({"partner_id": partner_id, "slot": f"{date}_{hour}", "match_type": match_type})
+            query = urlencode({"partner_id": partner_id, "slot": f"{date}_{hour}", "match_type": match_type, "sport": sport})
             return redirect(f"/book?{query}", warn="قیمت این پارتنر همین حالا تغییر کرد. مبلغ تازه را ببینید و دوباره تأیید کنید.")
         # کیف پول کافی نیست → درگاه برای کسری؛ پس از پرداخت، رزرو خودکار ثبت می‌شود
         if wallet_service.ensure_wallet(db, user).balance < needed:
-            booking_service.check_slot(db, user, partner, start, friendly, match_type)
-            _, url = payments_service.start_booking_payment(db, user, partner, start, match_type)
+            booking_service.check_slot(db, user, partner, start, friendly, match_type, sport)
+            _, url = payments_service.start_booking_payment(db, user, partner, start, match_type, sport)
             return redirect(url)
-    booking = booking_service.create_booking(db, user, partner, start, friendly, match_type)
+    booking = booking_service.create_booking(db, user, partner, start, friendly, match_type, sport)
     return redirect(f"/bookings/{booking.id}", ok="درخواست رزرو ثبت شد و به پارتنر خبر دادیم.")
 
 
@@ -175,7 +188,7 @@ def booking_ics(booking_id: int, db: Session = DbSession, user: User = CurrentUs
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SetYar//Booking//FA", "BEGIN:VEVENT",
         f"UID:booking-{b.id}@setyar", f"DTSTAMP:{stamp(b.created_at)}", f"DTSTART:{stamp(b.start_at)}",
         f"DTEND:{stamp(b.start_at + timedelta(hours=1))}",
-        f"SUMMARY:{esc(FA_SPORT.get(b.partner.sport, 'بازی') + ' با ' + other.display_name)}",
+        f"SUMMARY:{esc(FA_SPORT.get(b.sport, 'بازی') + ' با ' + other.display_name)}",
         f"LOCATION:{esc(b.partner.play_location)}", f"URL:{settings.base_url.rstrip('/')}/bookings/{b.id}",
         "BEGIN:VALARM", "TRIGGER:-PT2H", "ACTION:DISPLAY", "DESCRIPTION:یادآوری بازی", "END:VALARM",
         "END:VEVENT", "END:VCALENDAR", "",
@@ -216,31 +229,33 @@ def rate(booking_id: int, db: Session = DbSession, user: User = CurrentUser,
 # ---------------------------------------------------------------- بسته جلسه‌ای
 
 @router.get("/packages/new")
-def package_review(request: Request, partner_id: int, db: Session = DbSession, user: User = CurrentUser):
+def package_review(request: Request, partner_id: int, sport: str = "", db: Session = DbSession, user: User = CurrentUser):
     partner = _partner(db, partner_id)
     if user.id == partner.user_id:
         raise DomainError("نمی‌توانید برای خودتان بسته بخرید")
-    total = payments_service.package_amount_needed(partner)
+    offer = _offer(partner, sport)
+    total = payments_service.package_amount_needed(partner, offer.sport)
     wallet = wallet_service.ensure_wallet(db, user)
     shortfall = max(0, total - wallet.balance)
     return render(
-        request, "package_new.html", db=db, user=user, partner=partner, total=total, wallet=wallet,
-        session=money.package_session_price(partner.hourly_price), sessions=money.PACKAGE_SESSIONS,
+        request, "package_new.html", db=db, user=user, partner=partner, offer=offer, total=total, wallet=wallet,
+        session=money.package_session_price(offer.hourly_price), sessions=money.PACKAGE_SESSIONS,
         gateway=max(shortfall, settings.min_topup) if shortfall else 0,
     )
 
 
 @router.post("/ui/packages/buy")
 def package_buy(db: Session = DbSession, user: User = CurrentUser,
-                partner_id: int = Form(...), expected_total: int | None = Form(None)):
+                partner_id: int = Form(...), sport: str = Form(""), expected_total: int | None = Form(None)):
     partner = _partner(db, partner_id)
-    needed = payments_service.package_amount_needed(partner)
+    sport = _offer(partner, sport).sport
+    needed = payments_service.package_amount_needed(partner, sport)
     if expected_total is not None and expected_total != needed:
-        return redirect(f"/packages/new?partner_id={partner_id}", warn="قیمت این پارتنر همین حالا تغییر کرد. مبلغ تازه را ببینید.")
+        return redirect(f"/packages/new?partner_id={partner_id}&sport={sport}", warn="قیمت این پارتنر همین حالا تغییر کرد. مبلغ تازه را ببینید.")
     if wallet_service.ensure_wallet(db, user).balance < needed:
-        _, url = payments_service.start_package_payment(db, user, partner)
+        _, url = payments_service.start_package_payment(db, user, partner, sport)
         return redirect(url)
-    pkg = packages_service.purchase_package(db, user, partner)
+    pkg = packages_service.purchase_package(db, user, partner, sport)
     from app.utils.format import fa_digits
 
     return redirect("/me/packages", ok=f"بسته {fa_digits(pkg.sessions_total)} جلسه‌ای خریداری شد.")

@@ -13,9 +13,14 @@ from app.utils.tz import format_shamsi_date, parse_date_or_none
 router = APIRouter(tags=["partners"])
 
 
+def sports_list(partner) -> list[dict]:
+    """همه رشته‌های پارتنر؛ فیلدهای sport/level/hourly_price همان رشته اول‌اند."""
+    return [{"sport": s.sport, "level": s.level, "hourly_price": s.hourly_price} for s in partner.sports]
+
+
 @router.get("/partners", summary="جست‌وجوی پارتنرها — JSON برای API، صفحه برای مرورگر")
 def search_partners(
-    sport: str | None = Query(None, pattern="^(tennis|beach_tennis|paddle)$"),
+    sport: str | None = Query(None, pattern="^(tennis|beach_tennis|paddle|pickleball)$"),
     level: str | None = Query(None, pattern="^(beginner|intermediate|advanced|pro)$"),
     max_price: int | None = Query(None, gt=0),
     available_on: str | None = Query(None, description="YYYY-MM-DD میلادی"),
@@ -37,6 +42,7 @@ def search_partners(
             "id": p.id,
             "name": p.user.display_name,
             "sport": p.sport,
+            "sports": sports_list(p),
             "level": p.level,
             "years_experience": p.years_experience,
             "hourly_price": p.hourly_price,
@@ -83,6 +89,7 @@ def partner_detail(
         "id": p.id,
         "name": p.user.display_name,
         "sport": p.sport,
+        "sports": sports_list(p),
         "level": p.level,
         "years_experience": p.years_experience,
         "hourly_price": p.hourly_price,

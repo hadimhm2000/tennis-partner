@@ -31,7 +31,7 @@ def push_site_notification(
 ) -> SiteNotification:
     """ساخت اعلان درون‌سایتی — بلافاصله در زنگوله کاربر دیده می‌شود.
 
-    kind: request | accept | decline | cancel | complete | expired | payment | doubles | info
+    kind: request | accept | decline | cancel | complete | expired | payment | doubles | class | message | info
     """
     if user is None or user.id is None:
         return None
@@ -93,13 +93,15 @@ def open_notification(db: Session, user_id: int, notification_id: int) -> str:
     return n.link or "/bookings"
 
 
-def send_sms(db: Session, recipient: str, body: str, log_body: str | None = None) -> SmsLog:
+def send_sms(
+    db: Session, recipient: str, body: str, log_body: str | None = None, sender_id: int | None = None
+) -> SmsLog:
     """ثبت پیامک در SmsLog و ارسال (یا صف کردن) آن.
 
     log_body: متنی که ذخیره می‌شود؛ برای پیامک‌های محرمانه (کد ورود) نسخه پوشیده.
     """
     settings = get_settings()
-    sms = SmsLog(recipient=recipient, body=log_body or body, status="queued")
+    sms = SmsLog(recipient=recipient, body=log_body or body, status="queued", sender_id=sender_id)
     db.add(sms)
     db.flush()  # برای گرفتن id پیش از ارسال به صف
 

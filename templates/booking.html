@@ -5,10 +5,10 @@
 {% set other = b.requester if is_partner else b.partner.user %}
 {{ ui.back('/bookings' ~ ('?role=partner' if is_partner else ''), 'رزروهای من') }}
 <article class="ticket">
-  <div class="ticket-top" data-sport="{{ b.partner.sport }}">
+  <div class="ticket-top" data-sport="{{ b.sport }}">
     <div class="between"><span class="small">رزرو {{ b.id|fa }}</span>{% if b.status in ('pending', 'accepted') %}<span class="strong small" data-until="{{ b.start_at.isoformat() }}Z"></span>{% endif %}</div>
     <h1 class="num">{{ b.start_at|shamsi_datetime }}</h1>
-    <p>{{ fa_sport.get(b.partner.sport) }} {{ 'تکی' if b.match_type == 'singles' else 'دوبل' }} با <b>{{ other.display_name }}</b>، {{ b.partner.play_location|fa }}</p>
+    <p>{{ fa_sport.get(b.sport) }} {{ 'تکی' if b.match_type == 'singles' else 'دوبل' }} با <b>{{ other.display_name }}</b>، {{ b.partner.play_location|fa }}</p>
   </div>
   <div class="ticket-body stack">
     {% if timeline %}<ol class="steps">{% for s in timeline %}<li class="is-{{ s.state }}" {% if s.state == 'now' %}aria-current="step"{% endif %}>{{ s.name }}</li>{% endfor %}</ol>

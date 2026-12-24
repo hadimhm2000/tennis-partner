@@ -6,12 +6,12 @@
 <div class="cols" style="margin-block-start:18px">
 {% if next_booking %}{% set b = next_booking %}{% set as_partner = b.partner.user_id == user.id %}
   <a href="/bookings/{{ b.id }}" class="ticket" style="text-decoration:none">
-    <div class="ticket-top" data-sport="{{ b.partner.sport }}">
+    <div class="ticket-top" data-sport="{{ b.sport }}">
       <div class="between"><span class="strong">بازی بعدی شما</span><span class="strong" data-until="{{ b.start_at.isoformat() }}Z"></span></div>
       <div class="num" style="margin-block-start:6px">{{ b.start_at|shamsi_datetime }}</div>
     </div>
     <div class="ticket-body between">
-      <span>{{ fa_sport.get(b.partner.sport) }} با <b>{{ b.requester.display_name if as_partner else b.partner.user.display_name }}</b>، {{ b.partner.play_location|fa }}</span>
+      <span>{{ fa_sport.get(b.sport) }} با <b>{{ b.requester.display_name if as_partner else b.partner.user.display_name }}</b>، {{ b.partner.play_location|fa }}</span>
       {{ ui.status_tag(b.status) }}
     </div>
   </a>
@@ -19,10 +19,17 @@
   <div class="empty">{{ ui.court('tennis', 'singles', 1) }}
     <h3>بازی بعدی‌تان هنوز معلوم نیست</h3>
     <p>به یک بازی رایگان بپیوندید یا با یک پارتنر ساعت رزرو کنید.</p>
-    <div class="row-wrap" style="justify-content:center"><a href="/doubles" class="btn">پیدا کردن هم‌بازی</a><a href="/partners" class="btn btn-line">دیدن پارتنرها</a></div>
+    <div class="row-wrap" style="justify-content:center"><a href="/doubles" class="btn">پیدا کردن هم‌بازی</a><a href="/partners" class="btn btn-line">رزرو پارتنر تمرینی</a></div>
   </div>
 {% endif %}
 </div>
+
+<nav class="section" aria-label="شروع" style="margin-block-start:20px">{{ ui.find_options() }}</nav>
+
+{% if my_classes %}
+<section class="section"><div class="between"><h2>کلاس‌های پیش روی شما</h2><a href="/classes" class="link">همه</a></div>
+  <div class="items">{% for k in my_classes %}<a href="/classes" class="item"><span class="grow"><b>{{ fa_sport.get(k.sport) }} با {{ k.coach.user.display_name }}</b><span class="muted small" style="display:block">{{ k.start_at|tehran|shamsi_date }}، ساعت {{ k.start_at|tehran|shamsi_time }}، {{ k.location|fa }}</span></span><span class="chev">{{ ui.icon('next', 18) }}</span></a>{% endfor %}</div></section>
+{% endif %}
 
 {% if requests %}
 <section class="section">
@@ -54,13 +61,14 @@
 {% endif %}
 
 <section class="section">
-  <div class="between"><h2>بازی‌هایی که جا دارند</h2><a href="/doubles" class="link">همه</a></div>
+  <div class="between"><h2>بازی‌هایی که هم‌بازی می‌خواهند</h2><a href="/doubles" class="link">همه</a></div>
   {% if joinable %}<div class="grid">{% for m in joinable %}{{ ui.match_card(m, user) }}{% endfor %}</div>
-  {% else %}<div class="card between" style="flex-wrap:wrap"><p>الان بازیِ جادار نیست. یکی بسازید و لینکش را بفرستید.</p><a href="/doubles/new" class="btn">ساختن بازی</a></div>{% endif %}
+  {% else %}<div class="card between" style="flex-wrap:wrap"><div><h3>الان بازی‌ای نیست که بتوانید به آن بپیوندید</h3><p class="muted small">خودتان یک بازی بسازید و لینک دعوتش را برای دوستانتان بفرستید؛ هر کس لینک را باز کند می‌تواند به بازی شما بپیوندد.</p></div><a href="/doubles/new" class="btn">ساختن بازی</a></div>{% endif %}
 </section>
 
 <section class="section items">
   <a href="/me/wallet" class="item"><span>موجودی کیف پول</span><b class="num" style="margin-inline-start:auto;font-size:1.3rem">{{ wallet.balance|toman }}</b><span class="muted">{{ ui.icon('next', 18) }}</span></a>
+  {% if coach %}<a href="/coach" class="item"><span>میز کار مربی</span><span class="chev">{{ ui.icon('next', 18) }}</span></a>{% endif %}
   {% if partner %}<a href="/me/availability" class="item"><span>زمان‌های آزاد شما</span><span class="chev">{{ ui.icon('next', 18) }}</span></a>{% endif %}
 </section>
 {% endblock %}

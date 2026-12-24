@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}بخش مربیان — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{{ ui.back('/me', 'حساب من') }}
+<h1>میز کار مربی</h1>
+<p class="muted" style="margin-block:6px 18px">کلاس‌ها، شاگردها و حساب‌هایتان یک جا، و صفحه‌ای که بازیکن‌ها شما را در آن پیدا می‌کنند.</p>
+<ul class="items">
+  <li class="item"><span class="medal">{{ ui.icon('calendar', 24) }}</span><span><b>برنامه کلاس‌ها و ساعت زمین</b><span class="small muted" style="display:block">کلاس تکی یا هفتگی ثبت کنید. اگر دو کلاس روی هم بیفتد، خبرتان می‌کنیم.</span></span></li>
+  <li class="item"><span class="medal">{{ ui.icon('bell', 24) }}</span><span><b>خبر دادن به شاگرد</b><span class="small muted" style="display:block">ساعت کلاس، جابه‌جایی، لغو و یادآوری به شماره شاگرد پیامک می‌شود.</span></span></li>
+  <li class="item"><span class="medal">{{ ui.icon('ticket', 24) }}</span><span><b>دفتر حساب</b><span class="small muted" style="display:block">شهریه، دریافتی، هزینه زمین و بدهی هر شاگرد، با خروجی اکسل.</span></span></li>
+  <li class="item"><span class="medal">{{ ui.icon('chat', 24) }}</span><span><b>پیام از بازیکن‌ها</b><span class="small muted" style="display:block">بازیکن‌ها از صفحه شما برای رزرو کلاس پیام می‌دهند.</span></span></li>
+</ul>
+<div class="ticket" style="margin-block-start:18px"><div class="ticket-top"><div class="num">{{ trial_days|fa }} روز اول رایگان</div><p>بعد از آن ماهی {{ monthly|toman }} یا سالی {{ yearly|toman }}. خودکار تمدید نمی‌شود.</p></div><div class="ticket-body"><a href="/coach/profile" class="btn btn-w">ساختن صفحه مربی</a></div></div>
+{% endblock %}

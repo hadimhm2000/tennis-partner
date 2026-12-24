@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}گفت‌وگو با {{ other.display_name }} — {{ app_name }}{% endblock %}
+{% block page_class %}page-s chat-page{% endblock %}
+{% block content %}
+{{ ui.back('/messages', 'پیام‌ها') }}
+<header class="between" style="flex-wrap:wrap;margin-block-end:14px"><div><h1>{{ other.display_name }}</h1>
+  {% if as_coach %}{% if conv.shares_mobile %}<a href="tel:{{ other.mobile }}" class="link" dir="ltr">{{ other.mobile|fa }}</a>{% else %}<span class="muted small">شماره‌اش را نشان نداده است</span>{% endif %}
+  {% else %}<a href="/coaches/{{ conv.coach_id }}" class="link">صفحه مربی</a>{% endif %}</div>
+  {% if as_coach and not is_student and can_send %}<a href="/coach/students?chat_id={{ conv.id }}#new" class="btn btn-line btn-s">افزودن به شاگردها</a>
+  {% elif not as_coach %}<form method="post" action="/ui/messages/{{ conv.id }}/share-mobile"><button class="btn btn-line btn-s">{{ 'پنهان کردن شماره‌ام' if conv.shares_mobile else 'نشان دادن شماره‌ام به مربی' }}</button></form>{% endif %}</header>
+<ol class="thread" data-thread aria-label="پیام‌ها">{% for m in messages %}<li class="msg {{ 'msg-me' if m.sender_id == user.id }}" {% if loop.last %}id="last"{% endif %}><span class="sr">{{ 'شما' if m.sender_id == user.id else other.display_name }}: </span><p>{{ m.body|fa }}</p><span class="small">{{ m.created_at|tehran|shamsi_date(false) }}، {{ m.created_at|tehran|shamsi_time }}{% if m.sender_id == user.id and m.read_at %}، خوانده شد{% endif %}</span></li>{% endfor %}</ol>
+{% if can_send %}<form method="post" action="/ui/messages/{{ conv.id }}" class="composer"><label for="body" class="sr">پیام</label><textarea class="in" id="body" name="body" rows="2" maxlength="1500" required placeholder="پیام بنویسید" {{ ui.bad(errors, 'body') }}>{{ body }}</textarea><button class="btn">فرستادن</button></form>{{ ui.err(errors, 'body') }}
+{% else %}<div class="flash flash-warn" style="margin-block-start:16px"><span>برای پاسخ دادن باید اشتراک مربی فعال باشد. <a href="/coach/subscription">تمدید اشتراک</a></span></div>{% endif %}
+{% endblock %}

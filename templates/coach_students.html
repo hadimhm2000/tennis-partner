@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}شاگردها — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{{ ui.back('/coach', 'میز کار مربی') }}
+<h1>شاگردها</h1>
+{% if students %}<div class="items" style="margin-block-start:14px">{% for s in students %}{% set v = balances.get(s.id, 0) %}<a href="/coach/students/{{ s.id }}" class="item"><span class="avatar" aria-hidden="true">{{ s.name[0] }}</span><span class="grow"><b>{{ s.name }}</b>{% if not s.is_active %} <span class="tag">بایگانی</span>{% endif %}<span class="small muted" style="display:block">{% if s.mobile %}<bdi dir="ltr">{{ s.mobile|fa }}</bdi>{% else %}شماره‌اش را نشان نداده{% endif %}</span></span>{% if v > 0 %}<span class="tag tag-bad">{{ v|toman }} بدهی</span>{% elif v < 0 %}<span class="tag tag-good">{{ (-v)|toman }} پیش‌پرداخت</span>{% endif %}<span class="chev">{{ ui.icon('next', 18) }}</span></a>{% endfor %}</div>
+{% else %}<p class="muted" style="margin-block-start:8px">هنوز شاگردی ثبت نکرده‌اید.</p>{% endif %}
+{% if coach.is_active %}<form method="post" action="/ui/coach/students" class="card stack" style="margin-block-start:18px" id="new" novalidate>
+  <h2>افزودن شاگرد</h2>{% if form.chat_id %}<input type="hidden" name="chat_id" value="{{ form.chat_id }}">{% endif %}
+  <div class="two">
+    <div class="f"><label for="name">نام</label><input class="in" id="name" name="name" maxlength="120" value="{{ form.name or '' }}" {{ ui.bad(errors, 'name') }}>{{ ui.err(errors, 'name') }}</div>
+    <div class="f"><label for="mobile">شماره موبایل{% if form.chat_id %} (اختیاری){% endif %}</label><input class="in ltr" id="mobile" name="mobile" type="tel" inputmode="tel" placeholder="۰۹۱۲۳۴۵۶۷۸۹" value="{{ form.mobile or '' }}" {{ ui.bad(errors, 'mobile', true) }}><p class="hint" id="hint-mobile">{% if form.chat_id %}این شاگرد عضو سایت است؛ بدون شماره هم خبر کلاس به او می‌رسد.{% else %}ساعت کلاس‌ها به این شماره پیامک می‌شود. لازم نیست عضو سایت باشد.{% endif %}</p>{{ ui.err(errors, 'mobile') }}</div>
+    <div class="f"><label for="session_price">شهریه هر جلسه (اختیاری)</label><div class="unit"><input class="in" id="session_price" name="session_price" inputmode="numeric" data-money value="{{ form.session_price or coach.session_price or '' }}" {{ ui.bad(errors, 'session_price') }}><span>تومان</span></div>{{ ui.err(errors, 'session_price') }}</div>
+    <div class="f"><label for="note">یادداشت (فقط شما می‌بینید)</label><input class="in" id="note" name="note" maxlength="500" value="{{ form.note or '' }}" placeholder="سطح، هدف، نکته‌ها">{{ ui.err(errors, 'note') }}</div>
+  </div><button class="btn">افزودن شاگرد</button></form>{% endif %}
+{% endblock %}

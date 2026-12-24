@@ -49,6 +49,11 @@ FA_MONTHS = [
 FA_WEEKDAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"]
 
 
+def format_shamsi_time(dt_local: datetime) -> str:
+    """«۱۷:۳۰» — ورودی به وقت تهران."""
+    return f"{dt_local.hour}:{dt_local.minute:02d}".translate(FA_DIGITS)
+
+
 def to_jalali(d: date | datetime) -> jdatetime.date:
     src = d.date() if isinstance(d, datetime) else d
     return jdatetime.date.fromgregorian(date=src)

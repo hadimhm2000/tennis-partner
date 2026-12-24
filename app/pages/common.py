@@ -1,12 +1,16 @@
 """ابزار مشترک صفحه‌ها — مسیرهای HTML، کاربر جاری، خواندن فرم با ارقام فارسی."""
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.routing import APIRoute
 from starlette.routing import Match
 
 from app.api.deps import get_current_user
+from app import money
+from app.config import get_settings
 from app.db import DbSession, Session
 from app.models import PartnerProfile, Payment, User
-from app.security import latin_digits
+from app.security import create_access_token, latin_digits
 from app.services.errors import DomainError
 from app.ui import redirect
 
@@ -55,6 +59,31 @@ def admin_user(user: User = CurrentUser) -> User:
 AdminUser = Depends(admin_user)
 
 
+async def _read_form(request: Request):
+    return await request.form()
+
+
+FormData = Depends(_read_form)  # برای فرم‌هایی که نام فیلدهایشان ثابت نیست (قیمت هر رشته، حضور هر شاگرد)
+
+
+def onboarding(user: User, target: str = "/") -> str:
+    """قدم ناتمام پس از ورود: اول رمز عبور، بعد قوانین؛ اگر چیزی نمانده باشد همان مقصد."""
+    if not user.password_hash:
+        return f"/password?next={quote(target)}"
+    if not user.accepted_rules_at:
+        return f"/rules?next={quote(target)}"
+    return target
+
+
+def start_session(response, user: User, via: str):
+    """کوکی ورود. Lax و نه Strict: با Strict، کاربری که از درگاه بانک برمی‌گردد خارج‌شده دیده می‌شود."""
+    response.set_cookie(
+        "token", create_access_token(user.id, user.role, user.session_version, via), httponly=True, samesite="lax",
+        max_age=get_settings().jwt_expire_days * 24 * 3600, secure=get_settings().is_production,
+    )
+    return response
+
+
 def my_partner(db: Session, user: User) -> PartnerProfile | None:
     return db.query(PartnerProfile).filter(PartnerProfile.user_id == user.id).first()
 
@@ -82,6 +111,16 @@ def read_int(raw: str, field: str, label: str, lo: int | None = None, hi: int | 
         raise FormError(field, f"{label} نباید کمتر از {lo:,} باشد")
     if hi is not None and value > hi:
         raise FormError(field, f"{label} نباید بیشتر از {hi:,} باشد")
+    return value
+
+
+def read_price(raw: str, field: str, label: str = "قیمت") -> int:
+    """قیمت آزاد است؛ فقط عددهایی که معلوم است ناقص نوشته شده‌اند (مثل ۴۰۰) برگردانده می‌شوند."""
+    value = read_int(raw, field, label)
+    if value < money.PRICE_MIN:
+        raise FormError(field, f"{label} را کامل و به تومان بنویسید؛ مثلاً ۴۰۰٬۰۰۰")
+    if value > money.PRICE_MAX:
+        raise FormError(field, f"{label} بیشتر از حد مجاز است؛ یک بار دیگر عدد را بررسی کنید")
     return value
 
 
@@ -119,7 +158,7 @@ def payment_result_redirect(payment: Payment):
         from app.utils.format import toman
 
         return redirect("/me/wallet", ok=f"کیف پول {toman(payment.amount)} شارژ شد.")
-    path = "/bookings" if payment.purpose == "booking" else "/me/packages"
+    path = {"booking": "/bookings", "subscription": "/coach/subscription"}.get(payment.purpose, "/me/packages")
     if payment.result_ok is False:
         return redirect(path, warn=payment.result_note)
     return redirect(path, ok=payment.result_note)

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ coach.user.display_name }}، مربی — {{ app_name }}{% endblock %}
+{% block content %}
+{{ ui.back('/coaches', 'مربیان') }}
+{% if is_me %}<div class="flash flash-warn">{% if not coach.is_active %}اشتراک شما تمام شده و این صفحه برای دیگران دیده نمی‌شود. <a href="/coach/subscription">تمدید اشتراک</a>{% elif not coach.is_listed %}شما این صفحه را پنهان کرده‌اید. <a href="/coach/profile">ویرایش</a>{% else %}این صفحه را شاگردها می‌بینند. <a href="/coach/profile">ویرایش</a>{% endif %}</div>{% endif %}
+<header class="row" style="align-items:flex-start;gap:16px">
+  <span class="avatar avatar-l" aria-hidden="true">{{ coach.user.display_name[0] }}</span>
+  <div class="grow"><h1>{{ coach.user.display_name }}</h1><div>{{ ui.stars(rating[0], rating[1]) }}</div>
+    <div class="row-wrap" style="margin-block-start:8px">{% for s in coach.sports %}{{ ui.sport_tag(s) }}{% endfor %}{% for f in coach.formats %}<span class="tag">{{ fa_class_format.get(f) }}</span>{% endfor %}{% if coach.years_experience %}<span class="tag">{{ coach.years_experience|fa }} سال سابقه</span>{% endif %}<span class="tag wrap">{{ coach.location|fa }}</span></div>
+    {% if coach.bio %}<p style="margin-block-start:12px;max-width:65ch;white-space:pre-line">{{ coach.bio|fa }}</p>{% endif %}</div>
+</header>
+
+<section class="section card stack" id="message">
+  <div class="between" style="flex-wrap:wrap"><h2>هماهنگی کلاس</h2><span>{% if coach.session_price %}<b class="num" style="font-size:1.35rem">{{ coach.session_price|toman }}</b> <span class="muted small">هر جلسه</span>{% else %}<b>قیمت توافقی</b>{% endif %}</span></div>
+  {% if is_me %}<p class="muted">بازیکن‌ها از اینجا به شما پیام می‌دهند.</p>
+  {% elif conv %}<p>با این مربی گفت‌وگو دارید.</p><a href="/messages/{{ conv.id }}" class="btn">رفتن به گفت‌وگو</a>
+  {% elif not user %}<p>برای پیام دادن وارد شوید؛ بعد از ورود به همین صفحه برمی‌گردید.</p><a href="/login?next=/coaches/{{ coach.id }}" class="btn">ورود و پیام به مربی</a>
+  {% else %}<form method="post" action="/ui/coaches/{{ coach.id }}/message" class="stack">
+    <div class="f"><label for="body">پیام شما</label><textarea class="in" id="body" name="body" maxlength="1500" required {{ ui.bad(errors, 'body', true) }}>{{ form.body or 'سلام. برای کلاس می‌خواستم هماهنگ کنم.\nسطح من: \nروز و ساعت‌هایی که وقت دارم: ' }}</textarea><p class="hint" id="hint-body">سطح و زمان‌های آزادتان را بنویسید تا زودتر به نتیجه برسید.</p>{{ ui.err(errors, 'body') }}</div>
+    <label class="switch"><input type="checkbox" role="switch" name="shares_mobile" value="true"><span>شماره موبایلم را به این مربی نشان بده<span class="hint" style="display:block">تا بتواند تماس بگیرد. اگر خاموش باشد، شماره شما دیده نمی‌شود.</span></span></label>
+    <button class="btn">فرستادن پیام</button></form>{% endif %}
+  <p class="hint">هزینه کلاس را مستقیم با مربی تسویه می‌کنید و از طریق سایت پرداخت نمی‌شود.</p>
+</section>
+{{ ui.credentials(coach.user.credentials) }}
+{% if can_review %}<form method="post" action="/ui/coaches/{{ coach.id }}/review" class="section card stack"><h2>کلاس با این مربی چطور بود؟</h2>
+  <fieldset class="f"><legend class="sr">امتیاز</legend><div class="stars">{% for n, l in [(5, 'عالی'), (4, 'خوب'), (3, 'متوسط'), (2, 'ضعیف'), (1, 'بد')] %}<input type="radio" name="rating" value="{{ n }}" id="r{{ n }}" required><label for="r{{ n }}"><span aria-hidden="true">★</span><span class="sr">{{ n|fa }} از ۵، {{ l }}</span></label>{% endfor %}</div></fieldset>
+  <div class="f"><label for="review">نظر (اختیاری)</label><textarea class="in" id="review" name="review" maxlength="500"></textarea><p class="hint">با نام کوچک شما نشان داده می‌شود. اگر قبلاً نظر داده‌اید، این جای آن را می‌گیرد.</p></div>
+  <button class="btn">ثبت نظر</button></form>{% endif %}
+{% if reviews %}<section class="section"><h2>نظر شاگردها</h2><div class="items" style="margin-block-start:14px">{% for r in reviews %}<div class="item" style="display:block"><div class="between"><b>{{ r.user.display_name.split(' ')[0] }}</b><span class="star" role="img" aria-label="{{ r.rating|fa }} از ۵">{{ '★' * r.rating }}</span></div>{% if r.body %}<p>{{ r.body|fa }}</p>{% endif %}<span class="small muted">{{ r.created_at|tehran|shamsi_date(false) }}</span></div>{% endfor %}</div></section>{% endif %}
+{% endblock %}

@@ -6,11 +6,12 @@
 {% if is_partner %}<nav class="row-wrap" style="margin-block:14px 6px" aria-label="نقش">
   <a href="/bookings?role=requester&when={{ when }}" class="btn btn-s {{ 'btn-dark' if role == 'requester' else 'btn-line' }}" {% if role == 'requester' %}aria-current="true"{% endif %}>بازی‌هایی که رزرو کرده‌ام</a>
   <a href="/bookings?role=partner&when={{ when }}" class="btn btn-s {{ 'btn-dark' if role == 'partner' else 'btn-line' }}" {% if role == 'partner' %}aria-current="true"{% endif %}>بازی‌هایی که پارتنرم</a></nav>{% endif %}
+<p style="margin-block:4px"><a href="/classes" class="link">کلاس‌های من با مربی</a></p>
 <nav class="tabs" aria-label="زمان" style="margin-block-start:10px"><a href="/bookings?role={{ role }}&when=upcoming" {% if when == 'upcoming' %}aria-current="true"{% endif %}>پیشِ رو</a><a href="/bookings?role={{ role }}&when=past" {% if when == 'past' %}aria-current="true"{% endif %}>گذشته</a></nav>
 {% if bookings %}
 <div class="items">{% for b in bookings %}
   <a href="/bookings/{{ b.id }}" class="item"><span class="grow"><b>{{ b.start_at|shamsi_datetime }}</b>
-    <span class="small muted" style="display:block">{{ fa_sport.get(b.partner.sport) }} {{ 'تکی' if b.match_type == 'singles' else 'دوبل' }} با {{ b.partner.user.display_name if role == 'requester' else b.requester.display_name }}</span>
+    <span class="small muted" style="display:block">{{ fa_sport.get(b.sport) }} {{ 'تکی' if b.match_type == 'singles' else 'دوبل' }} با {{ b.partner.user.display_name if role == 'requester' else b.requester.display_name }}</span>
     <span class="row-wrap" style="margin-block-start:4px">{{ ui.status_tag(b.status) }}{% if role == 'requester' and b.status == 'done' and not b.rating %}<span class="tag tag-wait">منتظر نظر شما</span>{% endif %}{% if b.is_friendly %}<span class="tag">رایگان</span>{% endif %}</span></span>
     <span class="chev">{{ ui.icon('next', 18) }}</span></a>{% endfor %}</div>
 {% elif when == 'past' %}<div class="empty"><h3>هنوز بازی گذشته‌ای ندارید</h3><p>بازی‌های تمام‌شده و لغوشده اینجا می‌مانند.</p></div>

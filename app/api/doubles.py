@@ -36,7 +36,7 @@ def _match_dict(db: Session, m) -> dict:
 
 @router.get("", summary="جست‌وجوی هم‌بازی — همه درخواست‌های بازی رایگان (تکی و دوبل)")
 def list_matches(
-    sport: str | None = Query(None, pattern="^(tennis|beach_tennis|paddle)$"),
+    sport: str | None = Query(None, pattern="^(tennis|beach_tennis|paddle|pickleball)$"),
     match_type: str | None = Query(None, pattern="^(singles|doubles)$"),
     db: Session = DbSession,
     user: User = Depends(get_current_user),

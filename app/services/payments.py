@@ -73,18 +73,20 @@ def start_payment(
     partner_id: int | None = None,
     slot_start_at=None,
     match_type: str = "singles",
+    sport: str | None = None,
+    plan: str | None = None,
 ) -> tuple[Payment, str]:
     """ساخت رکورد پرداخت و دریافت آدرس درگاه.
 
     purpose: topup (شارژ معمولی) | booking (پرداخت هزینه رزرو وقتی کیف پول کافی نیست)
-    | package (خرید بسته وقتی کیف پول کافی نیست).
-    برای booking/package، پس از تأیید پرداخت همان عملیات خودکار انجام می‌شود.
+    | package (خرید بسته) | subscription (اشتراک مربی).
+    برای همه به‌جز topup، پس از تأیید پرداخت همان عملیات خودکار انجام می‌شود.
     """
     settings = get_settings()
     amount = int(amount)
     if amount < settings.min_topup:
         raise DomainError(f"حداقل مبلغ شارژ {settings.min_topup:,} تومان است")
-    if purpose not in ("topup", "booking", "package"):
+    if purpose not in ("topup", "booking", "package", "subscription"):
         raise DomainError("نوع پرداخت نامعتبر است")
 
     provider = settings.payment_provider
@@ -99,6 +101,8 @@ def start_payment(
         partner_id=partner_id,
         slot_start_at=slot_start_at,
         match_type=match_type if purpose == "booking" else "singles",
+        sport=sport,
+        plan=plan,
     )
     db.add(payment)
     db.flush()
@@ -108,6 +112,7 @@ def start_payment(
         "topup": f"شارژ کیف پول {settings.app_name}",
         "booking": f"پرداخت هزینه رزرو بازی — {settings.app_name}",
         "package": f"پرداخت خرید بسته جلسه‌ای — {settings.app_name}",
+        "subscription": f"اشتراک مربی — {settings.app_name}",
     }
     description = descriptions[purpose]
 
@@ -132,7 +137,14 @@ def start_payment(
     return payment, f"/wallet/mock-pay?authority={authority}"
 
 
-def booking_amount_needed(db: Session, user: User, partner, friendly: bool = False) -> int:
+def _offer(partner, sport: str | None):
+    offer = partner.offer(sport)
+    if offer is None:
+        raise DomainError("این پارتنر در این رشته بازی نمی‌کند")
+    return offer
+
+
+def booking_amount_needed(db: Session, user: User, partner, friendly: bool = False, sport: str | None = None) -> int:
     """مبلغ موردنیاز رزرو: قیمت + کارمزد ۷٫۵٪ پرداخت‌کننده.
 
     با بسته فعال: فقط کارمزد (قیمت جلسه از اعتبار بسته مصرف می‌شود).
@@ -143,20 +155,23 @@ def booking_amount_needed(db: Session, user: User, partner, friendly: bool = Fal
 
     if friendly:
         return 0
-    package = packages_service.get_active_package(db, user.id, partner.id)
-    price = package.price_per_session if package else partner.hourly_price
+    offer = _offer(partner, sport)
+    package = packages_service.get_active_package(db, user.id, partner.id, offer.sport)
+    price = package.price_per_session if package else offer.hourly_price
     fee = money.payer_commission(price)
     return fee if package else price + fee
 
 
-def package_amount_needed(partner) -> int:
+def package_amount_needed(partner, sport: str | None = None) -> int:
     """مبلغ موردنیاز خرید بسته ۱۰ جلسه‌ای."""
     from app import money
 
-    return money.package_session_price(partner.hourly_price) * money.PACKAGE_SESSIONS
+    return money.package_session_price(_offer(partner, sport).hourly_price) * money.PACKAGE_SESSIONS
 
 
-def start_booking_payment(db: Session, user: User, partner, start_utc, match_type: str = "singles") -> tuple[Payment, str]:
+def start_booking_payment(
+    db: Session, user: User, partner, start_utc, match_type: str = "singles", sport: str | None = None
+) -> tuple[Payment, str]:
     """کیف پول کافی نیست → درگاه برای «کسری مبلغ رزرو» باز می‌شود.
 
     مبلغ پرداخت = کسری (حداقل حد مجاز شارژ)؛ پس از تأیید، رزرو خودکار ثبت می‌شود.
@@ -165,25 +180,25 @@ def start_booking_payment(db: Session, user: User, partner, start_utc, match_typ
     from app.services import wallet as wallet_service
 
     wallet = wallet_service.ensure_wallet(db, user)
-    needed = booking_amount_needed(db, user, partner)
+    needed = booking_amount_needed(db, user, partner, sport=sport)
     shortfall = max(0, needed - int(wallet.balance))
     amount = max(shortfall, settings.min_topup)
     return start_payment(
         db, user, amount, purpose="booking",
-        partner_id=partner.id, slot_start_at=start_utc, match_type=match_type,
+        partner_id=partner.id, slot_start_at=start_utc, match_type=match_type, sport=_offer(partner, sport).sport,
     )
 
 
-def start_package_payment(db: Session, user: User, partner) -> tuple[Payment, str]:
+def start_package_payment(db: Session, user: User, partner, sport: str | None = None) -> tuple[Payment, str]:
     """کیف پول برای خرید بسته کافی نیست → درگاه برای کسری مبلغ بسته باز می‌شود."""
     settings = get_settings()
     from app.services import wallet as wallet_service
 
     wallet = wallet_service.ensure_wallet(db, user)
-    needed = package_amount_needed(partner)
+    needed = package_amount_needed(partner, sport)
     shortfall = max(0, needed - int(wallet.balance))
     amount = max(shortfall, settings.min_topup)
-    return start_payment(db, user, amount, purpose="package", partner_id=partner.id)
+    return start_payment(db, user, amount, purpose="package", partner_id=partner.id, sport=_offer(partner, sport).sport)
 
 
 def handle_callback(
@@ -248,6 +263,8 @@ def handle_callback(
         _run_deferred_booking(db, payment, user)
     elif payment.purpose == "package":
         _run_deferred_package(db, payment, user)
+    elif payment.purpose == "subscription":
+        _run_deferred_subscription(db, payment, user)
     return payment
 
 
@@ -267,7 +284,7 @@ def _run_deferred_booking(db: Session, payment: Payment, user: User) -> None:
         return
     try:
         booking = booking_service.create_booking(
-            db, user, partner, payment.slot_start_at, False, payment.match_type
+            db, user, partner, payment.slot_start_at, False, payment.match_type, payment.sport
         )
         payment.result_note = f"رزرو شماره {booking.id} ثبت شد و در انتظار پاسخ پارتنر است."
         payment.result_ok = True
@@ -291,13 +308,29 @@ def _run_deferred_package(db: Session, payment: Payment, user: User) -> None:
         payment.result_ok = False
         return
     try:
-        pkg = packages_service.purchase_package(db, user, partner)
+        pkg = packages_service.purchase_package(db, user, partner, payment.sport)
         payment.result_note = f"بسته {pkg.sessions_total} جلسه‌ای خریداری شد."
         payment.result_ok = True
     except DomainError as exc:
         payment.result_note = (
             f"پرداخت انجام شد اما خرید بسته ممکن نشد ({exc.message})؛ "
             "مبلغ در کیف پول شما محفوظ است."
+        )[:255]
+        payment.result_ok = False
+
+
+def _run_deferred_subscription(db: Session, payment: Payment, user: User) -> None:
+    """پس از پرداخت موفق: فعال کردن اشتراک مربی از کیف پولی که همین حالا شارژ شد."""
+    from app.services import coaching
+    from app.utils.tz import format_shamsi_date, naive_utc_to_tehran
+
+    try:
+        sub = coaching.buy_subscription(db, user, payment.plan or "")
+        payment.result_note = f"اشتراک مربی تا {format_shamsi_date(naive_utc_to_tehran(sub.ends_at))} فعال شد."
+        payment.result_ok = True
+    except DomainError as exc:
+        payment.result_note = (
+            f"پرداخت انجام شد اما اشتراک فعال نشد ({exc.message})؛ مبلغ در کیف پول شما محفوظ است."
         )[:255]
         payment.result_ok = False
 

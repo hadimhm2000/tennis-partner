@@ -13,15 +13,21 @@ from app.services import wallet as wallet_service
 from app.services.errors import DomainError
 
 
-def purchase_package(db: Session, requester: User, partner: PartnerProfile) -> SessionPackage:
+def purchase_package(
+    db: Session, requester: User, partner: PartnerProfile, sport: str | None = None
+) -> SessionPackage:
     if requester.id == partner.user_id:
         raise DomainError("نمی‌توانید برای خودتان بسته بخرید")
-    price_per_session = money.package_session_price(partner.hourly_price)
+    offer = partner.offer(sport)
+    if offer is None or not partner.is_listed:
+        raise DomainError("این پارتنر در این رشته رزرو نمی‌پذیرد")
+    price_per_session = money.package_session_price(offer.hourly_price)
     total = price_per_session * money.PACKAGE_SESSIONS
 
     package = SessionPackage(
         requester_id=requester.id,
         partner_id=partner.id,
+        sport=offer.sport,
         sessions_total=money.PACKAGE_SESSIONS,
         sessions_remaining=money.PACKAGE_SESSIONS,
         price_per_session=price_per_session,
@@ -33,13 +39,14 @@ def purchase_package(db: Session, requester: User, partner: PartnerProfile) -> S
     return package
 
 
-def get_active_package(db: Session, requester_id: int, partner_id: int) -> SessionPackage | None:
-    """قدیمی‌ترین بسته فعال (با جلسه مصرف‌نشده) این بازیکن با این پارتنر."""
+def get_active_package(db: Session, requester_id: int, partner_id: int, sport: str) -> SessionPackage | None:
+    """قدیمی‌ترین بسته فعال (با جلسه مصرف‌نشده) این بازیکن با این پارتنر در این رشته."""
     return db.scalars(
         select(SessionPackage)
         .where(
             SessionPackage.requester_id == requester_id,
             SessionPackage.partner_id == partner_id,
+            SessionPackage.sport == sport,
             SessionPackage.sessions_remaining > 0,
         )
         .order_by(SessionPackage.id)

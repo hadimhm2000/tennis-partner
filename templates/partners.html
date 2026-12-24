@@ -11,7 +11,7 @@
     <div class="f"><label for="play_type">نوع بازی</label><select class="in" id="play_type" name="play_type"><option value="">تکی و دوبل</option><option value="singles" {% if f.play_type == 'singles' %}selected{% endif %}>تکی</option><option value="doubles" {% if f.play_type == 'doubles' %}selected{% endif %}>دوبل</option></select></div>
     <div class="f"><label for="level">سطح</label><select class="in" id="level" name="level"><option value="">همه</option>{% for k, l in fa_level.items() %}<option value="{{ k }}" {% if f.level == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
     <div class="f"><label for="day">روزی که وقت دارید</label><select class="in" id="day" name="day"><option value="">هر روز</option>{% for d in days %}<option value="{{ d.isoformat() }}" {% if f.day == d.isoformat() %}selected{% endif %}>{{ d|shamsi_date }}</option>{% endfor %}</select></div>
-    <div class="f"><label for="max_price">بیشترین قیمت هر ساعت</label><div class="unit"><input class="in" id="max_price" name="max_price" inputmode="numeric" data-money value="{{ f.max_price }}" placeholder="۴۵۰٬۰۰۰"><span>تومان</span></div></div>
+    <div class="f"><label for="max_price">بیشترین قیمت هر ساعت</label><div class="unit"><input class="in" id="max_price" name="max_price" inputmode="numeric" data-money value="{{ f.max_price }}" ><span>تومان</span></div></div>
     <label class="switch" style="align-self:end"><input type="checkbox" role="switch" name="friendly" value="1" {% if f.friendly %}checked{% endif %}>فقط کسانی که رایگان هم بازی می‌کنند</label>
     <div class="row full"><button class="btn btn-dark">نمایش پارتنرها</button>{% if active_filters %}<a href="/partners" class="btn btn-quiet">حذف فیلترها</a>{% endif %}</div>
   </form>
@@ -21,11 +21,11 @@
 {% if partners %}
 <div class="grid">
   {% for p in partners %}{% set r = ratings.get(p.id, (0, 0)) %}
-  <a href="/partners/{{ p.id }}" class="card partner">
+  <a href="/partners/{{ p.id }}{% if f.sport %}?sport={{ f.sport }}{% endif %}" class="card partner">
     <span class="avatar" aria-hidden="true">{{ p.user.display_name[0] }}</span>
     <span class="grow"><b>{{ p.user.display_name }}</b><span class="small" style="display:block">{{ ui.stars(r[0], r[1]) }}</span></span>
-    <span class="price"><b class="num">{{ p.hourly_price|toman }}</b><span class="muted small" style="display:block">هر ساعت</span></span>
-    <span class="row-wrap">{{ ui.sport_tag(p.sport) }}<span class="tag">{{ fa_play_type.get(p.play_type)|replace('فقط بازی ', '') }}</span><span class="tag">سطح {{ fa_level.get(p.level) }}</span>{% if p.offers_friendly %}<span class="tag tag-good">رایگان هم بازی می‌کند</span>{% endif %}</span>
+    {% set o = p.offer(f.sport) if f.sport else none %}{% set prices = p.sports|map(attribute='hourly_price')|list %}<span class="price"><b class="num">{{ (o.hourly_price if o else prices|min)|toman }}</b><span class="muted small" style="display:block">{{ 'هر ساعت' if o or prices|min == prices|max else 'هر ساعت، شروع از' }}</span></span>
+    <span class="row-wrap">{% for x in ([o] if o else p.sports) %}{{ ui.sport_tag(x.sport) }}{% endfor %}{% if o or p.sports|length == 1 %}<span class="tag">سطح {{ fa_level.get((o or p.sports[0]).level) }}</span>{% endif %}<span class="tag">{{ fa_play_type.get(p.play_type)|replace('فقط بازی ', '') }}</span>{% if p.user.credentials %}<span class="tag tag-good">{{ p.user.credentials|length|fa }} افتخار و مدرک</span>{% endif %}{% if p.offers_friendly %}<span class="tag tag-good">رایگان هم بازی می‌کند</span>{% endif %}</span>
   </a>
   {% endfor %}
 </div>

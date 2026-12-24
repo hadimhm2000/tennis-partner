@@ -11,12 +11,14 @@ from app.db import DbSession
 from app.models import PartnerProfile, User
 from app.schemas import AvailabilityIn, PhoneVerifyIn, ProfileIn
 from app.security import normalize_mobile
+from app.api.partners import sports_list
 from app.services import accounting as accounting_service
 from app.services import availability as availability_service
 from app.services import booking as booking_service
 from app.services import maintenance
 from app.services import otp as otp_service
 from app.services import packages as packages_service
+from app.services import partners as partners_service
 from app.services import wallet as wallet_service
 from app.services.errors import DomainError
 from app.utils.tz import format_shamsi_date, format_shamsi_datetime
@@ -46,6 +48,7 @@ def _partner_dict(db, p: PartnerProfile) -> dict:
     return {
         "id": p.id,
         "sport": p.sport,
+        "sports": sports_list(p),
         "level": p.level,
         "years_experience": p.years_experience,
         "hourly_price": p.hourly_price,
@@ -78,13 +81,16 @@ def update_profile(
 
     if payload.partner is not None:
         partner = db.query(PartnerProfile).filter(PartnerProfile.user_id == user.id).first()
-        data = payload.partner.model_dump()
+        data = payload.partner.model_dump(exclude={"sport", "level", "hourly_price", "sports"})
         if partner is None:
-            partner = PartnerProfile(user_id=user.id, **data)
+            partner = PartnerProfile(user_id=user.id)
             db.add(partner)
-        else:
-            for key, value in data.items():
-                setattr(partner, key, value)
+        for key, value in data.items():
+            setattr(partner, key, value)
+        partner.is_listed = True
+        partners_service.set_sports(
+            db, partner, {s.sport: (s.level, s.hourly_price) for s in payload.partner.sports}
+        )
 
     return {"ok": True, "note": "برای فعال‌سازی شماره جدید، کد OTP آن را تأیید کنید." if user.pending_mobile else ""}
 

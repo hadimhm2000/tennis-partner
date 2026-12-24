@@ -1,7 +1,7 @@
 /* ==================================================================
    ست یار — سیستم طراحی
    ایده: «زمین». هر رشته سطح و خط‌کشی خودش را دارد (تنیس سبز، ساحلی شنی،
-   پدل آبی) و جای خالی هم‌بازی روی زمین دیده می‌شود. باقی رابط آرام است.
+   پدل آبی، پیکل‌بال ارغوانی) و جای خالی هم‌بازی روی زمین دیده می‌شود. باقی رابط آرام است.
    بدون ابزار ساخت و بدون CDN: همین فایل مستقیم سرو می‌شود.
 ================================================================== */
 @font-face { font-family: Vazirmatn; src: url(fonts/vazirmatn.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
@@ -12,6 +12,7 @@
   --ball: #c4e456;   --ball-strong: #b3d63f;  --ball-tint: #eef7cf;
   --sand: #dcc99a;   --sand-tint: #f5eed9;
   --pool: #1d5a78;   --pool-tint: #e2eef4;
+  --plum: #56306b;   --plum-tint: #f1e7f6;
   --clay: #a63c22;   --clay-tint: #fbe9e3;
   --ground: #f3f6ec; --surface: #fff;  --line: #d3dcc8;  --control: #7f8f82;
   --ink: #13241b;    --muted: #4f6156;
@@ -88,21 +89,46 @@ p .link { display: inline; }
 .avatar-l { width: 64px; height: 64px; font-size: 1.5rem; }
 .tabbar { display: none; }
 
+.only-wide { display: grid; }
+
+/* نوار پایین: تور زمین (خط‌چین بالا) و توپی که روی آن نشسته و برگه «شروع» را باز می‌کند */
 @media (max-width: 760px) {
-  :root { --tabbar: 64px; }
-  .nav, .topbar .avatar { display: none; }
+  :root { --tabbar: 92px; }
+  .nav, .topbar .avatar, .only-wide { display: none; }
   .topbar-in { min-height: 56px; padding-block: 4px; }
   .page { padding: 20px 16px 40px; }
   body { padding-block-end: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
+  .foot { margin-block-end: calc(-1 * var(--tabbar)); padding-block-end: var(--tabbar); }
   .tabbar {
-    display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; inset-inline: 0; inset-block-end: 0; z-index: 40;
-    background: var(--surface); border-block-start: 1px solid var(--line); padding-block-end: env(safe-area-inset-bottom);
+    display: grid; grid-template-columns: 1fr 1fr 76px 1fr 1fr; align-items: center; position: fixed; z-index: 40;
+    inset-inline: 10px; inset-block-end: calc(10px + env(safe-area-inset-bottom)); height: 68px; padding-inline: 6px;
+    background: var(--court); border-radius: 24px; box-shadow: 0 10px 28px rgb(19 36 27 / .34), 0 0 0 1.5px rgb(255 255 255 / .24);
   }
-  .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: var(--tabbar); font-size: .75rem; line-height: 1.2; }
-  .tabbar a[aria-current] { color: var(--ink); }
-  .tabbar a[aria-current] svg { background: var(--ball); border-radius: 12px; }
-  .tabbar svg { width: 44px; height: 26px; padding: 2px 11px; }
+  .tabbar::before { content: ""; position: absolute; inset-inline: 22px; inset-block-start: 5px; border-block-start: 2px dashed rgb(255 255 255 / .28); pointer-events: none; }
+  .tabbar a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 60px; color: #c3d6cb; font-size: .74rem; line-height: 1.3; white-space: nowrap; }
+  .tab-ic { position: relative; display: grid; place-items: center; width: 46px; height: 30px; border-radius: 15px; transition: background-color .25s var(--enter), color .25s ease; }
+  .tab-ic svg { transition: transform .3s var(--enter); }
+  .tabbar a[aria-current] { color: #fff; }
+  .tabbar a[aria-current] .tab-ic { background: var(--ball); color: var(--ink); }
+  .tabbar a[aria-current] .tab-ic svg { transform: scale(1.06); }
+  .tabbar .dot { inset-block-start: -5px; inset-inline-end: 0; box-shadow: 0 0 0 2px var(--court); }
+  .tabbar .tab-ball { justify-content: flex-end; color: #fff; height: 68px; padding-block-end: 5px; }
+  .tab-ball svg { position: absolute; inset-block-start: -22px; border-radius: 50%; box-shadow: 0 0 0 5px var(--court), 0 8px 16px rgb(0 0 0 / .3); transition: transform .45s cubic-bezier(.34, 1.5, .5, 1); }
+  .tab-ball:active svg { transform: translateY(5px) scale(.94, .88); transition-duration: .08s; }
+  .tab-ball.is-open svg { transform: rotate(135deg); }
+  .tabbar a:focus-visible { outline-color: var(--ball); outline-offset: -2px; border-radius: 14px; }
 }
+
+/* چهار کار اصلی */
+.find { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.find-a { --surf: var(--court); display: flex; flex-direction: column; justify-content: space-between; gap: 14px; height: 100%; min-height: 116px; padding: 14px 16px; border-radius: var(--r-l); background: var(--surf); color: #fff; text-decoration: none; }
+.find-a[data-sport=paddle] { --surf: var(--pool); }
+.find-a[data-sport=pickleball] { --surf: var(--plum); }
+.find-a[data-sport=beach_tennis] { --surf: var(--sand); color: var(--ink); }
+.find-a b { display: block; font-family: var(--display); font-weight: 400; font-size: 1.3rem; line-height: 1.3; }
+.find-a small { font-size: .84rem; line-height: 1.6; display: block; }
+@media (min-width: 761px) { .find { grid-template-columns: repeat(4, 1fr); } }
+@media (hover: hover) and (pointer: fine) { .find-a:hover b { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; } }
 
 /* ---------------- دکمه ---------------- */
 .btn {
@@ -139,6 +165,9 @@ a.card { transition: border-color .2s ease; }
 .tag-tennis { background: var(--ball-tint); color: #2f4a10; }
 .tag-beach_tennis { background: var(--sand-tint); color: #5c4715; }
 .tag-paddle { background: var(--pool-tint); color: #16475f; }
+.tag-pickleball { background: var(--plum-tint); color: #4b2560; }
+.tag-dark { background: var(--court); color: #fff; }
+.tag.wrap { white-space: normal; }
 .tag-good { background: var(--ball-tint); color: #2f4a10; }
 .tag-wait { background: #fdf0cc; color: #674a05; }
 .tag-bad { background: var(--clay-tint); color: #87301a; }
@@ -158,6 +187,8 @@ a.card { transition: border-color .2s ease; }
 .court { --surf: var(--court); --lines: #fff; border-radius: var(--r-s); overflow: hidden; width: 100%; }
 .court[data-sport=beach_tennis] { --surf: var(--sand); --spot: var(--ink); }
 .court[data-sport=paddle] { --surf: var(--pool); }
+.court[data-sport=pickleball] { --surf: var(--plum); }
+.court .kitchen { fill: rgb(255 255 255 / .12); }
 .court svg { width: 100%; height: auto; background: var(--surf); }
 .court .ln { fill: none; stroke: var(--lines); stroke-width: 1.4; }
 .court .net { stroke: var(--lines); stroke-width: 1.6; stroke-dasharray: 2.4 2.4; }
@@ -180,7 +211,7 @@ a.card { transition: border-color .2s ease; }
 .f { display: flex; flex-direction: column; gap: 6px; border: 0; padding: 0; min-width: 0; }
 .f > label, .f > legend, .f > .label { font-weight: 800; font-size: .95rem; padding: 0; }
 .f legend { margin-block-end: 6px; }
-.hint { color: var(--muted); font-size: .875rem; line-height: 1.7; }
+.hint { color: var(--muted); font-size: .875rem; font-weight: 400; line-height: 1.7; }
 .err { color: var(--clay); font-weight: 700; font-size: .9rem; line-height: 1.7; }
 .err::before { content: "! "; font-weight: 900; }
 .in { width: 100%; min-height: 50px; padding: 10px 14px; background: var(--surface); border: 1.5px solid var(--control); border-radius: var(--r); font-size: 1rem; }
@@ -240,6 +271,7 @@ select.in { appearance: none; padding-inline-end: 40px; background-image: url("d
 .ticket-top { background: var(--court); color: #fff; padding: 20px 22px 22px; }
 .ticket-top[data-sport=beach_tennis] { background: var(--sand); color: var(--ink); }
 .ticket-top[data-sport=paddle] { background: var(--pool); }
+.ticket-top[data-sport=pickleball] { background: var(--plum); }
 .ticket-top .num { font-size: clamp(1.7rem, 6vw, 2.3rem); white-space: normal; }
 .ticket-body { padding: 20px 22px; border-block-start: 3px dashed var(--line); }
 .bill { display: flex; flex-direction: column; gap: 10px; }
@@ -286,13 +318,14 @@ a.item, button.item { cursor: pointer; }
 .hero { --surf: var(--court); --on: #fff; --lines: rgb(255 255 255 / .85); position: relative; background: var(--surf); color: var(--on); transition: background-color .3s ease, color .3s ease; overflow: hidden; }
 .hero:has(#sp-beach_tennis:checked) { --surf: var(--sand); --on: var(--ink); --lines: #fff; }
 .hero:has(#sp-paddle:checked) { --surf: var(--pool); }
+.hero:has(#sp-pickleball:checked) { --surf: var(--plum); }
 .hero-in { position: relative; max-width: 1180px; margin-inline: auto; display: grid; min-height: min(620px, 82vh); margin-block: 28px; border: 3px solid var(--lines); }
 .hero-side { position: relative; padding: clamp(28px, 5vw, 64px); display: flex; flex-direction: column; justify-content: center; gap: 18px; }
 .hero h1 { font-size: clamp(2.7rem, 6.6vw, 5rem); line-height: 1.16; }
 .hero p { font-size: 1.1rem; font-weight: 500; max-width: 42ch; }
 /* خط‌های زمین: خط کناری در تنیس، خط سرویس در پدل، و تور برای همه */
 .hero-in::before { content: ""; position: absolute; inset-inline: 0; inset-block: 26px; border-block: 3px solid var(--lines); opacity: .55; pointer-events: none; transition: opacity .3s ease; }
-.hero:has(#sp-beach_tennis:checked) .hero-in::before, .hero:has(#sp-paddle:checked) .hero-in::before { opacity: 0; }
+.hero:has(#sp-beach_tennis:checked) .hero-in::before, .hero:has(#sp-paddle:checked) .hero-in::before, .hero:has(#sp-pickleball:checked) .hero-in::before { opacity: 0; }
 .hero-panel { background: var(--surface); color: var(--ink); border-radius: var(--r-l); padding: clamp(18px, 3vw, 28px); position: relative; z-index: 1; width: 100%; max-width: 440px; margin-inline: auto; }
 .hero .btn-line { border-color: transparent; }
 @media (min-width: 861px) {
@@ -316,17 +349,71 @@ a.item, button.item { cursor: pointer; }
 @media (min-width: 720px) { .how { grid-template-columns: 1fr 1fr; } }
 .calc { display: grid; gap: 28px; align-items: center; }
 @media (min-width: 820px) { .calc { grid-template-columns: 1fr 1fr; gap: 64px; } }
-.calc output { display: block; font-family: var(--display); font-size: 2.6rem; line-height: 1.3; }
-input[type=range] { width: 100%; height: 44px; accent-color: var(--court); cursor: pointer; }
 .pitch { background: var(--sand-tint); }
 .invite { background: var(--ball); }
+.coach-invite { background: var(--plum); color: #fff; }
+.coach-invite :focus-visible { outline-color: #fff; }
 
 .foot { background: var(--court); color: #dbe7df; margin-block-start: auto; }
 .foot-in { max-width: 1080px; margin-inline: auto; padding: 26px 20px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 28px; }
 .foot nav { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .foot a { min-height: 44px; display: inline-flex; align-items: center; }
 
-/* ---------------- پنجره تأیید ---------------- */
+/* ---------------- رمز عبور ---------------- */
+.reveal { position: relative; }
+.reveal .in { padding-right: 82px; }
+.reveal button { position: absolute; right: 4px; top: 3px; height: 44px; padding-inline: 14px; border: 0; background: none; font-weight: 700; font-size: .9rem; color: var(--court); cursor: pointer; }
+.strength { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-block-start: 4px; }
+.strength span { height: 7px; border-radius: 4px; background: var(--line); transition: background-color .25s ease; }
+.strength[data-level="1"] span:nth-child(-n+1) { background: var(--clay); }
+.strength[data-level="2"] span:nth-child(-n+2) { background: #c48a12; }
+.strength[data-level="3"] span:nth-child(-n+3) { background: #5d8a1f; }
+.strength[data-level="4"] span { background: #2f6b2a; }
+.pw-rules { display: grid; gap: 2px; font-size: .92rem; }
+.pw-rules li { display: flex; gap: 8px; color: var(--muted); }
+.pw-rules li::before { content: "○"; width: 1.1em; flex: none; text-align: center; }
+.pw-rules li.is-ok { color: #2f5c18; font-weight: 700; } .pw-rules li.is-ok::before { content: "✓"; }
+
+/* ---------------- رشته‌ها در پروفایل، شاگردها در کلاس ---------------- */
+.sport-row, .seat { border: 1.5px solid var(--line); border-radius: var(--r); padding: 4px 14px; transition: border-color .2s ease; }
+.sport-row:has(.sport-pick input:checked), .seat:has(.sport-pick input:checked) { border-color: var(--court); padding-block-end: 14px; }
+.sport-row[data-sport=beach_tennis]:has(.sport-pick input:checked) { border-color: #a88e4c; }
+.sport-row[data-sport=paddle]:has(.sport-pick input:checked) { border-color: var(--pool); }
+.sport-row[data-sport=pickleball]:has(.sport-pick input:checked) { border-color: var(--plum); }
+.sport-pick { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+.sport-pick input { width: 22px; height: 22px; accent-color: var(--court); flex: none; cursor: pointer; }
+.sport-more { margin-block-start: 6px; }
+.sport-row:not(:has(.sport-pick input:checked)) .sport-more, .seat:has(.sport-pick input:not(:checked)) .seat-fee { display: none; }
+.sport-form:has(input[name=same_price]:checked) .price-one, .sport-form:not(:has(input[name=same_price]:checked)) .price-all { display: none; }
+.price-mode:not(:has(input[value=fixed]:checked)) .price-fixed { display: none; }
+.entry-form:has(input[value=expense]:checked) .only-received { display: none; }
+.seat-list { display: grid; gap: 8px; max-height: 460px; overflow-y: auto; padding: 2px; }
+.seat .switch { min-height: 52px; } .seat:has(.is-on) { padding-block-end: 14px; }
+.medal { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--sand-tint); color: #5c4715; }
+.clip { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------- میز کار مربی ---------------- */
+.desk { display: grid; gap: 28px; }
+@media (min-width: 900px) { .desk { grid-template-columns: 1.6fr 1fr; align-items: start; } }
+.class-time { min-width: 74px; text-align: center; font-size: 1.25rem; padding: 8px 6px; border-radius: var(--r-s); background: var(--ball-tint); }
+.class-time[data-sport=beach_tennis] { background: var(--sand-tint); }
+.class-time[data-sport=paddle] { background: var(--pool-tint); }
+.class-time[data-sport=pickleball] { background: var(--plum-tint); }
+
+/* ---------------- گفت‌وگو ---------------- */
+.thread { display: flex; flex-direction: column; gap: 10px; padding-block: 8px 18px; }
+.msg { max-width: min(84%, 460px); align-self: flex-end; background: var(--surface); border: 1px solid var(--line); border-radius: 18px 18px 18px 4px; padding: 10px 16px; }
+.msg p { white-space: pre-line; }
+.msg > .small { color: var(--muted); font-size: .8rem; }
+.msg-me { align-self: flex-start; background: var(--court); color: #fff; border-color: var(--court); border-radius: 18px 18px 4px 18px; }
+.msg-me > .small { color: #cfe0d5; }
+.composer { position: sticky; inset-block-end: calc(var(--tabbar) + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 8px; padding-block: 10px; background: var(--ground); }
+.composer .in { min-height: 50px; resize: none; }
+
+/* ---------------- پنجره تأیید و برگه «شروع» ---------------- */
+.sheet { width: min(520px, calc(100vw - 20px)); margin-block-end: calc(10px + env(safe-area-inset-bottom)); padding: 22px 18px 10px; border-radius: 28px; }
+.sheet h2 { margin-block-end: 14px; }
+@starting-style { dialog.sheet[open] { opacity: 1; transform: translateY(60px); } }
 dialog { margin: auto; width: min(420px, calc(100vw - 32px)); border: 0; border-radius: var(--r-l); padding: 24px; color: var(--ink); background: var(--surface); opacity: 1; transform: none; transition: opacity .2s var(--enter), transform .25s var(--enter); }
 dialog::backdrop { background: rgb(19 36 27 / .55); }
 @starting-style { dialog[open] { opacity: 0; transform: scale(.96); } }
@@ -335,7 +422,8 @@ dialog p { margin-block: 6px 20px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .flash { animation: none; }
   .btn:active { transform: none; }
-  dialog, .hero, .switch input::before { transition: none; }
+  dialog, .hero, .switch input::before, .tab-ball svg, .tab-ic, .tab-ic svg { transition: none; }
+  .tab-ball:active svg { transform: none; }
   .btn[aria-busy=true]::before { animation-duration: 2.4s; }
 }
 @media print { .topbar, .tabbar, .foot, .btn { display: none !important; } }

@@ -6,7 +6,7 @@
 <h1>بسته‌های جلسه‌ای</h1>
 <div class="stack" style="margin-block-start:14px">
 {% for p in packages %}
-<div class="card stack-s"><div class="between"><h3>{{ p.partner.user.display_name }}</h3><span class="muted small">{{ fa_sport.get(p.partner.sport) }}</span></div>
+<div class="card stack-s"><div class="between"><h3>{{ p.partner.user.display_name }}</h3><span class="muted small">{{ fa_sport.get(p.sport) }}</span></div>
   <div class="between"><span><b class="num" style="font-size:1.5rem">{{ p.sessions_remaining|fa }}</b> جلسه از {{ p.sessions_total|fa }} مانده</span><span class="small muted">هر جلسه {{ p.price_per_session|toman }}</span></div>
   <div class="meter" aria-hidden="true"><span style="width:{{ (p.sessions_remaining * 100 / p.sessions_total)|round|int }}%"></span></div>
   {% if p.sessions_remaining %}<a href="/partners/{{ p.partner_id }}" class="btn btn-line" style="margin-block-start:8px">رزرو جلسه بعد</a>{% endif %}</div>

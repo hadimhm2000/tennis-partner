@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}کلاس — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{{ ui.back('/coach', 'میز کار مربی') }}
+<article class="ticket"><div class="ticket-top" data-sport="{{ k.sport }}"><div class="between"><span class="small">{{ fa_sport.get(k.sport) }}، {{ k.minutes|duration }}</span>{% if k.status == 'cancelled' %}<span class="tag tag-bad">لغو شد</span>{% elif k.is_held %}<span class="tag tag-good">برگزار شد</span>{% else %}<span class="strong small" data-until="{{ k.start_at.isoformat() }}Z"></span>{% endif %}</div><h1 class="num">{{ when }}</h1><p>{{ k.location|fa }}</p></div>
+  <form method="post" action="/ui/coach/classes/{{ k.id }}/attendance" class="ticket-body stack" novalidate>
+    <h2>حضور و حساب</h2>
+    {% if not k.is_held and k.status != 'cancelled' %}<p class="hint">بعد از پایان کلاس، همه حاضر حساب می‌شوند و شهریه به حسابشان می‌رود. فقط اگر کسی غایب بود یا مبلغ فرق داشت، اینجا عوض کنید.</p>{% endif %}
+    {% for s in k.seats %}<div class="seat"><label class="switch"><input type="checkbox" role="switch" name="present_{{ s.student_id }}" value="true" {% if s.present %}checked{% endif %} {% if k.status == 'cancelled' %}disabled{% endif %}><span><a href="/coach/students/{{ s.student_id }}"><b>{{ s.student.name }}</b></a><span class="hint" style="display:block">حاضر</span></span></label><div class="f seat-fee is-on"><label class="small" for="fee_{{ s.student_id }}">شهریه</label><div class="unit"><input class="in" id="fee_{{ s.student_id }}" name="fee_{{ s.student_id }}" inputmode="numeric" data-money value="{{ s.fee }}" {% if k.status == 'cancelled' %}disabled{% endif %}><span>تومان</span></div></div></div>{% endfor %}
+    <div class="f"><label for="court_fee">هزینه زمین</label><div class="unit"><input class="in" id="court_fee" name="court_fee" inputmode="numeric" data-money value="{{ k.court_fee }}" {% if k.status == 'cancelled' %}disabled{% endif %}><span>تومان</span></div></div>
+    {% if k.note %}<p class="small"><b>یادداشت:</b> {{ k.note|fa }}</p>{% endif %}
+    {% if k.status != 'cancelled' and coach.is_active %}<button class="btn btn-dark">ذخیره حضور و حساب</button>{% endif %}</form></article>
+{% if k.status != 'cancelled' and not k.is_held %}
+{% if coach.is_active %}<details class="section filters" {% if errors %}open{% endif %}><summary>جابه‌جا کردن کلاس</summary><form method="post" action="/ui/coach/classes/{{ k.id }}/move" class="card two" novalidate>{{ ui.class_time(form, errors, days, durations) }}<div class="f full"><label for="location">زمین</label><input class="in" id="location" name="location" maxlength="160" value="{{ form.location }}" {{ ui.bad(errors, 'location') }}>{{ ui.err(errors, 'location') }}</div><div class="full"><button class="btn">ذخیره و خبر دادن به شاگردها</button></div></form></details>{% endif %}
+<div class="stack" style="margin-block-start:16px"><form method="post" action="/ui/coach/classes/{{ k.id }}/cancel" data-confirm="این کلاس لغو شود؟" data-confirm-text="به شاگردها خبر داده می‌شود و این جلسه در حساب نمی‌آید." data-confirm-ok="لغو کلاس"><button class="btn btn-danger-line btn-w">لغو این جلسه</button></form>
+{% if k.series %}<form method="post" action="/ui/coach/classes/{{ k.id }}/cancel" data-confirm="این جلسه و همه جلسه‌های بعدی این سری لغو شوند؟" data-confirm-text="به شاگردها یک پیام فرستاده می‌شود." data-confirm-ok="لغو همه"><input type="hidden" name="series" value="true"><button class="btn btn-quiet btn-w">لغو این جلسه و همه جلسه‌های بعدی</button></form>{% endif %}</div>{% endif %}
+{% endblock %}

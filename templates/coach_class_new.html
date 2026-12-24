@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}ثبت کلاس — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{{ ui.back('/coach', 'میز کار مربی') }}
+<h1>ثبت کلاس</h1>
+{% if not students %}<div class="empty" style="margin-block-start:16px"><h3>اول یک شاگرد اضافه کنید</h3><p>کلاس برای شاگردی ثبت می‌شود که نام و شماره‌اش را وارد کرده باشید.</p><a href="/coach/students#new" class="btn">افزودن شاگرد</a></div>
+{% else %}
+<form method="post" action="/ui/coach/classes" class="card stack" style="gap:24px;margin-block-start:14px" novalidate>
+  <fieldset class="f"><legend>شاگردها</legend>{{ ui.err(errors, 'students') }}
+    <div class="seat-list">{% for s in students %}<div class="seat"><label class="sport-pick"><input type="checkbox" name="students" value="{{ s.id }}" {% if s.id|string in form.students %}checked{% endif %}><b>{{ s.name }}</b></label><div class="f seat-fee"><label class="small" for="fee_{{ s.id }}">شهریه این جلسه</label><div class="unit"><input class="in" id="fee_{{ s.id }}" name="fee_{{ s.id }}" inputmode="numeric" data-money value="{{ form['fee_' ~ s.id] if form['fee_' ~ s.id] is defined else (s.session_price or coach.session_price or '') }}"><span>تومان</span></div></div></div>{% endfor %}</div></fieldset>
+  <div class="two">{{ ui.class_time(form, errors, days, durations) }}</div>
+  <div class="two">
+    <div class="f"><label for="location">زمین</label><input class="in" id="location" name="location" maxlength="160" value="{{ form.location }}" {{ ui.bad(errors, 'location') }}>{{ ui.err(errors, 'location') }}</div>
+    <div class="f"><label for="court_fee">هزینه زمین برای شما (اختیاری)</label><div class="unit"><input class="in" id="court_fee" name="court_fee" inputmode="numeric" data-money value="{{ form.court_fee or '' }}" {{ ui.bad(errors, 'court_fee') }}><span>تومان</span></div>{{ ui.err(errors, 'court_fee') }}</div>
+    {% if coach.sports|length > 1 %}<div class="f"><label for="sport">رشته</label><select class="in" id="sport" name="sport">{% for k in coach.sports %}<option value="{{ k }}" {% if form.sport == k %}selected{% endif %}>{{ fa_sport.get(k) }}</option>{% endfor %}</select>{{ ui.err(errors, 'sport') }}</div>{% else %}<input type="hidden" name="sport" value="{{ coach.sports[0] }}">{% endif %}
+    <div class="f"><label for="weeks">تکرار هفتگی</label><select class="in" id="weeks" name="weeks">{% for n in range(1, max_weeks + 1) %}<option value="{{ n }}" {% if form.weeks == n|string %}selected{% endif %}>{{ 'فقط همین یک جلسه' if n == 1 else n|fa ~ ' هفته پشت سر هم' }}</option>{% endfor %}</select>{{ ui.err(errors, 'weeks') }}</div>
+    <div class="f full"><label for="note">یادداشت (فقط شما می‌بینید)</label><input class="in" id="note" name="note" maxlength="500" value="{{ form.note or '' }}">{{ ui.err(errors, 'note') }}</div>
+  </div>
+  <label class="switch"><input type="checkbox" role="switch" name="notify" value="true" {% if form.notify %}checked{% endif %}><span>ساعت کلاس به شاگردها خبر داده شود<span class="hint" style="display:block">پیامک و اعلان همان لحظه می‌رود. یادآوری پیش از کلاس همیشه فرستاده می‌شود.</span></span></label>
+  <button class="btn btn-w">ثبت کلاس</button>
+</form>{% endif %}
+{% endblock %}

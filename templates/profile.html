@@ -1,34 +1,43 @@
 {% extends "base.html" %}
 {% block title %}پروفایل — {{ app_name }}{% endblock %}
 {% block page_class %}page-s{% endblock %}
-{% macro v(name, default='') %}{{ form[name] if form._sent else default }}{% endmacro %}
 {% block content %}
-{% set P = partner %}
-{% set on = form.is_partner if form._sent else (partner is not none) %}
-{% macro is(name, value, default) %}{{ 'y' if (form[name] if form._sent else default) == value else '' }}{% endmacro %}
 {{ ui.back('/me', 'حساب من') }}
 <h1>پروفایل</h1>
 <form method="post" action="/ui/profile" class="stack" style="margin-block-start:14px" novalidate>
   <div class="card stack">
-    <div class="f"><label for="full_name">نام</label><input class="in" id="full_name" name="full_name" autocomplete="name" maxlength="120" value="{{ v('full_name', user.full_name) }}" {{ ui.bad(errors, 'full_name', true) }}><p class="hint" id="hint-full_name">بازیکن‌ها و پارتنرها این نام را می‌بینند.</p>{{ ui.err(errors, 'full_name') }}</div>
-    <div class="f"><label for="sheba">شماره شبا (برای برداشت)</label><input class="in ltr" id="sheba" name="sheba" autocomplete="off" placeholder="IR" value="{{ v('sheba', user.sheba or '') }}" {{ ui.bad(errors, 'sheba', true) }}><p class="hint" id="hint-sheba">۲۴ رقم؛ با فاصله یا ارقام فارسی هم درست است.</p>{{ ui.err(errors, 'sheba') }}</div>
+    <div class="f"><label for="full_name">نام</label><input class="in" id="full_name" name="full_name" autocomplete="name" maxlength="120" value="{{ form.full_name }}" {{ ui.bad(errors, 'full_name', true) }}><p class="hint" id="hint-full_name">بازیکن‌ها، پارتنرها و مربی‌ها این نام را می‌بینند.</p>{{ ui.err(errors, 'full_name') }}</div>
+    <div class="f"><label for="sheba">شماره شبا (برای برداشت)</label><input class="in ltr" id="sheba" name="sheba" autocomplete="off" placeholder="IR" value="{{ form.sheba }}" {{ ui.bad(errors, 'sheba', true) }}><p class="hint" id="hint-sheba">۲۴ رقم؛ با فاصله یا ارقام فارسی هم درست است.</p>{{ ui.err(errors, 'sheba') }}</div>
   </div>
 
   <div class="card stack partner-form" id="partner">
-    <label class="switch"><input type="checkbox" role="switch" name="is_partner" value="true" {% if on %}checked{% endif %}><span><b>پارتنر تمرینی هستم</b><span class="hint" style="display:block">بازیکن‌ها می‌توانند ساعت شما را رزرو کنند.</span></span></label>
-    <div class="partner-fields stack" style="gap:22px">
-      <fieldset class="f"><legend>رشته</legend><div class="opts opts-even">{% for k, l in fa_sport.items() %}{{ ui.opt('sport', k, l, checked=is('sport', k, P.sport if P else '')|trim) }}{% endfor %}</div>{{ ui.err(errors, 'sport') }}</fieldset>
-      <fieldset class="f"><legend>چه بازی‌ای می‌پذیرید؟</legend><div class="opts opts-even">{% for k, l, s in [('singles', 'فقط تکی', ''), ('doubles', 'فقط دوبل', ''), ('both', 'هر دو', 'در هر دو جست‌وجو دیده می‌شوید')] %}{{ ui.opt('play_type', k, l, small=s, checked=is('play_type', k, P.play_type if P else '')|trim) }}{% endfor %}</div>{{ ui.err(errors, 'play_type') }}</fieldset>
+    <label class="switch"><input type="checkbox" role="switch" name="is_partner" value="true" {% if form.is_partner %}checked{% endif %}><span><b>پارتنر تمرینی هستم</b><span class="hint" style="display:block">بازیکن‌ها می‌توانند ساعت شما را رزرو کنند. با خاموش کردن، از فهرست پارتنرها بیرون می‌آیید.</span></span></label>
+    <div class="partner-fields stack" style="gap:24px">
+      <fieldset class="f sport-form"><legend>در چه رشته‌هایی پارتنر می‌شوید؟</legend>
+        <p class="hint">هر چند رشته که بازی می‌کنید انتخاب کنید.</p>
+        <label class="switch"><input type="checkbox" role="switch" name="same_price" value="true" {% if form.same_price %}checked{% endif %}>قیمت همه رشته‌ها یکی است</label>
+        <div class="f price-all"><label for="price_all">قیمت هر ساعت</label><div class="unit"><input class="in" id="price_all" name="price_all" inputmode="numeric" data-money value="{{ form.price_all }}" {{ ui.bad(errors, 'price_all') }}><span>تومان</span></div>{{ ui.err(errors, 'price_all') }}</div>
+        {% for k, l in fa_sport.items() %}
+        <div class="sport-row" data-sport="{{ k }}">
+          <label class="sport-pick"><input type="checkbox" name="sports" value="{{ k }}" {% if k in form.sports %}checked{% endif %}><b>{{ l }}</b></label>
+          <div class="sport-more two">
+            <div class="f"><label for="level_{{ k }}">سطح شما در {{ l }}</label><select class="in" id="level_{{ k }}" name="level_{{ k }}" {{ ui.bad(errors, 'level_' ~ k) }}>{% for lk, ll in fa_level.items() %}<option value="{{ lk }}" {% if (form['level_' ~ k] or 'intermediate') == lk %}selected{% endif %}>{{ ll }}</option>{% endfor %}</select>{{ ui.err(errors, 'level_' ~ k) }}</div>
+            <div class="f price-one"><label for="price_{{ k }}">قیمت هر ساعت {{ l }}</label><div class="unit"><input class="in" id="price_{{ k }}" name="price_{{ k }}" inputmode="numeric" data-money value="{{ form['price_' ~ k] or '' }}" {{ ui.bad(errors, 'price_' ~ k) }}><span>تومان</span></div>{{ ui.err(errors, 'price_' ~ k) }}</div>
+          </div>
+        </div>{% endfor %}
+        {{ ui.err(errors, 'sports') }}
+        <p class="hint">قیمت را خودتان تعیین می‌کنید. ۷٫۵٪ آن کارمزد سایت است.</p>
+      </fieldset>
+      <fieldset class="f"><legend>چه بازی‌ای می‌پذیرید؟</legend><div class="opts opts-even">{% for k, l, s in [('singles', 'فقط تکی', ''), ('doubles', 'فقط دوبل', ''), ('both', 'هر دو', 'در هر دو جست‌وجو دیده می‌شوید')] %}{{ ui.opt('play_type', k, l, small=s, checked=form.play_type == k) }}{% endfor %}</div>{{ ui.err(errors, 'play_type') }}</fieldset>
       <div class="two">
-        <div class="f"><label for="level">سطح</label><select class="in" id="level" name="level">{% for k, l in fa_level.items() %}<option value="{{ k }}" {% if is('level', k, P.level if P else 'intermediate')|trim %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>{{ ui.err(errors, 'level') }}</div>
-        <div class="f"><label for="years_experience">سال‌های سابقه</label><input class="in" id="years_experience" name="years_experience" inputmode="numeric" value="{{ v('years_experience', P.years_experience if P else '')|fa }}" {{ ui.bad(errors, 'years_experience') }}>{{ ui.err(errors, 'years_experience') }}</div>
-        <div class="f"><label for="hourly_price">قیمت هر ساعت</label><div class="unit"><input class="in" id="hourly_price" name="hourly_price" inputmode="numeric" data-money value="{{ v('hourly_price', P.hourly_price if P else '') }}" {{ ui.bad(errors, 'hourly_price', true) }}><span>تومان</span></div><p class="hint" id="hint-hourly_price">بین {{ price_min|toman }} و {{ price_max|toman }}. ۷٫۵٪ آن کارمزد سایت است.</p>{{ ui.err(errors, 'hourly_price') }}</div>
-        <div class="f"><label for="play_location">محل بازی</label><input class="in" id="play_location" name="play_location" maxlength="120" value="{{ v('play_location', P.play_location if P else 'یزد') }}" {{ ui.bad(errors, 'play_location') }}>{{ ui.err(errors, 'play_location') }}</div>
+        <div class="f"><label for="years_experience">سال‌های سابقه</label><input class="in" id="years_experience" name="years_experience" inputmode="numeric" value="{{ form.years_experience|fa }}" {{ ui.bad(errors, 'years_experience') }}>{{ ui.err(errors, 'years_experience') }}</div>
+        <div class="f"><label for="play_location">محل بازی</label><input class="in" id="play_location" name="play_location" maxlength="120" value="{{ form.play_location }}" {{ ui.bad(errors, 'play_location') }}>{{ ui.err(errors, 'play_location') }}</div>
       </div>
-      <div class="f"><label for="bio">معرفی (اختیاری)</label><textarea class="in" id="bio" name="bio" maxlength="2000" placeholder="سبک بازی، سابقه مسابقه، چه کسانی از تمرین با شما بیشتر سود می‌برند">{{ v('bio', P.bio if P else '') }}</textarea>{{ ui.err(errors, 'bio') }}</div>
-      <label class="switch"><input type="checkbox" role="switch" name="offers_friendly" value="true" {% if (form.offers_friendly if form._sent else (P and P.offers_friendly)) %}checked{% endif %}>درخواست بازی دوستانه و رایگان هم می‌پذیرم</label>
+      <div class="f"><label for="bio">معرفی (اختیاری)</label><textarea class="in" id="bio" name="bio" maxlength="2000" placeholder="سبک بازی و اینکه چه کسانی از تمرین با شما بیشتر سود می‌برند">{{ form.bio }}</textarea>{{ ui.err(errors, 'bio') }}</div>
+      <label class="switch"><input type="checkbox" role="switch" name="offers_friendly" value="true" {% if form.offers_friendly %}checked{% endif %}>درخواست بازی دوستانه و رایگان هم می‌پذیرم</label>
     </div>
   </div>
   <button class="btn btn-w">ذخیره پروفایل</button>
 </form>
+<a href="/me/credentials" class="card row" style="margin-block-start:16px"><span class="medal">{{ ui.icon('medal', 24) }}</span><span class="grow"><b>افتخارات و مدارک</b><span class="small muted" style="display:block">{% if credentials %}{{ credentials|length|fa }} مورد ثبت کرده‌اید{% else %}قهرمانی، مدرک مربیگری یا داوری دارید؟ در صفحه عمومی‌تان نشان بدهید{% endif %}</span></span><span class="muted">{{ ui.icon('next', 18) }}</span></a>
 {% endblock %}

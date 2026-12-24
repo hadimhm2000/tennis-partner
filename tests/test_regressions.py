@@ -271,8 +271,8 @@ def test_persian_digits_everywhere(world):
 def test_invalid_form_keeps_input_and_marks_field(world):
     c = browser(world.player)
     r = c.post("/ui/profile", data={
-        "full_name": "نام تازه", "sheba": "IR12", "is_partner": "true", "sport": "tennis", "level": "pro",
-        "hourly_price": "400000", "play_type": "both", "play_location": "یزد", "bio": "متن بلند من",
+        "full_name": "نام تازه", "sheba": "IR12", "is_partner": "true", "sports": "tennis", "level_tennis": "pro",
+        "price_tennis": "400000", "play_type": "both", "play_location": "یزد", "bio": "متن بلند من",
     })
     assert r.status_code == 422
     assert "نام تازه" in r.text and "متن بلند من" in r.text and 'id="err-sheba"' in r.text
@@ -282,10 +282,10 @@ def test_invalid_form_keeps_input_and_marks_field(world):
 
 @pytest.mark.parametrize("data,field", [
     ({"full_name": "x" * 200}, "full_name"),
-    ({"full_name": "x", "is_partner": "true", "sport": "tennis", "level": "pro", "play_type": "both",
-      "years_experience": "-5", "hourly_price": "400000", "play_location": "یزد"}, "years_experience"),
-    ({"full_name": "x", "is_partner": "true", "sport": "tennis", "level": "pro", "play_type": "both",
-      "hourly_price": "100", "play_location": "یزد"}, "hourly_price"),
+    ({"full_name": "x", "is_partner": "true", "sports": "tennis", "level_tennis": "pro", "play_type": "both",
+      "years_experience": "-5", "price_tennis": "400000", "play_location": "یزد"}, "years_experience"),
+    ({"full_name": "x", "is_partner": "true", "sports": "tennis", "level_tennis": "pro", "play_type": "both",
+      "price_tennis": "400", "play_location": "یزد"}, "price_tennis"),
 ])
 def test_profile_limits(world, data, field):
     r = browser(world.player).post("/ui/profile", data=data)
@@ -472,7 +472,8 @@ def test_all_pages_render_for_each_role(world):
     world.db.commit()
     pages = ["/", "/partners", f"/partners/{world.partner.id}", "/doubles", "/doubles/new", "/bookings",
              "/bookings?role=partner&when=past", f"/bookings/{b.id}", f"/bookings/{b.id}/cancel", "/me", "/me/wallet",
-             "/me/profile", "/me/availability", "/me/packages", "/me/accounting", "/notifications", "/rules"]
+             "/me/profile", "/me/availability", "/me/packages", "/me/accounting", "/notifications", "/rules", "/me/credentials",
+             "/password", "/coaches", "/coach", "/coach/profile", "/messages", "/classes", "/find"]
     for user in (world.player, world.partner.user, admin):
         for url in pages:
             assert browser(user).get(url).status_code == 200, (user.full_name, url)

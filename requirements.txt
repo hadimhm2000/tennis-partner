@@ -1,5 +1,5 @@
-# وابستگی‌های اجرا — نسخه دقیق هرکدام در constraints.txt قفل شده است
-fastapi>=0.121      # Depends(scope="function") — commit پیش از پاسخ
+# ASCII only: pip 24 on Windows cannot read other characters here. Exact versions: constraints.txt
+fastapi>=0.121      # Depends(scope="function"): commit before the response
 uvicorn[standard]>=0.30
 gunicorn>=22.0
 sqlalchemy>=2.0

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}شروع — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+<h1 style="margin-block-end:16px">امروز چه می‌خواهید؟</h1>
+{{ ui.find_options() }}
+{% endblock %}

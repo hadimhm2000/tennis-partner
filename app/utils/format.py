@@ -22,12 +22,14 @@ FA_ENTRY_TYPE = {
     "commission": "کارمزد سایت",
     "penalty": "جریمه",
     "withdrawal": "برداشت",
+    "subscription": "اشتراک مربی",
 }
 
 FA_SPORT = {
     "tennis": "تنیس",
     "beach_tennis": "تنیس ساحلی",
     "paddle": "پدل",
+    "pickleball": "پیکل‌بال",
 }
 
 FA_LEVEL = {
@@ -69,7 +71,27 @@ FA_NOTIF_KIND = {
     "expired": "انقضای درخواست",
     "payment": "پرداخت",
     "doubles": "بازی دوبل",
+    "class": "کلاس",
+    "message": "پیام",
     "info": "اطلاع",
+}
+
+FA_CREDENTIAL = {
+    "honor": "افتخار",
+    "coaching": "مدرک مربیگری",
+    "referee": "مدرک داوری",
+    "other": "مورد دیگر",
+}
+
+FA_CLASS_FORMAT = {
+    "private": "خصوصی",
+    "semi": "نیمه‌خصوصی",
+    "group": "گروهی",
+}
+
+FA_PLAN = {
+    "monthly": "ماهانه",
+    "yearly": "سالانه",
 }
 
 FA_PAYMENT_STATUS = {
@@ -122,3 +144,10 @@ def signed_toman(amount) -> str:
     if n < 0:
         return toman(n).replace("-", "−", 1) if toman(n).startswith("-") else f"−{toman(abs(n))}"
     return toman(0)
+
+
+def duration(minutes) -> str:
+    """«۱ ساعت و ۳۰ دقیقه»"""
+    h, m = divmod(int(minutes), 60)
+    parts = ([f"{h} ساعت"] if h else []) + ([f"{m} دقیقه"] if m or not h else [])
+    return fa_digits(" و ".join(parts))

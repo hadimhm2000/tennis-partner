@@ -45,8 +45,8 @@ def test_package_discount_10_percent():
     assert money.package_session_price(333_333) == 300_000
 
 
-def test_price_range_from_plan():
-    assert money.PRICE_MIN == 300_000
-    assert money.PRICE_MAX == 600_000
+def test_plan_constants():
+    # محدوده ۳۰۰ تا ۶۰۰ هزار به خواسته مالک برداشته شد؛ فقط سد اشتباه تایپی مانده است
+    assert money.PRICE_MIN < 300_000 and money.PRICE_MAX > 600_000
     assert money.PACKAGE_SESSIONS == 10
     assert money.CANCEL_FREE_HOURS == 24

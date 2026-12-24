@@ -2,14 +2,14 @@
 {% block title %}مرور رزرو — {{ app_name }}{% endblock %}
 {% block page_class %}page-s{% endblock %}
 {% block content %}
-{{ ui.back('/partners/' ~ partner.id, 'تغییر ساعت') }}
+{{ ui.back('/partners/' ~ partner.id ~ '?sport=' ~ sport, 'تغییر ساعت') }}
 <h1>رزرو را مرور کنید</h1>
 <form method="post" action="/ui/bookings" class="ticket" style="margin-block-start:14px">
   <input type="hidden" name="partner_id" value="{{ partner.id }}"><input type="hidden" name="date" value="{{ date }}"><input type="hidden" name="hour" value="{{ hour }}">
-  <input type="hidden" name="match_type" value="{{ match_type }}">{% if friendly %}<input type="hidden" name="friendly" value="true">{% else %}<input type="hidden" name="expected_total" value="{{ price.total }}">{% endif %}
-  <div class="ticket-top" data-sport="{{ partner.sport }}">
+  <input type="hidden" name="sport" value="{{ sport }}"><input type="hidden" name="match_type" value="{{ match_type }}">{% if friendly %}<input type="hidden" name="friendly" value="true">{% else %}<input type="hidden" name="expected_total" value="{{ price.total }}">{% endif %}
+  <div class="ticket-top" data-sport="{{ sport }}">
     <div class="num">{{ start|shamsi_datetime }}</div>
-    <p>{{ fa_sport.get(partner.sport) }} {{ 'تکی' if match_type == 'singles' else 'دوبل' }} با <b>{{ partner.user.display_name }}</b>، {{ partner.play_location|fa }}</p>
+    <p>{{ fa_sport.get(sport) }} {{ 'تکی' if match_type == 'singles' else 'دوبل' }} با <b>{{ partner.user.display_name }}</b>، {{ partner.play_location|fa }}</p>
   </div>
   <div class="ticket-body stack">
     <dl class="bill">

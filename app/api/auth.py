@@ -20,7 +20,7 @@ def request_otp(payload: OTPRequestIn, request: Request, db: Session = DbSession
 @router.post("/otp/verify", summary="تأیید کد و دریافت توکن")
 def verify_otp(payload: OTPVerifyIn, db: Session = DbSession):
     user = otp_service.verify_otp(db, payload.mobile, payload.code)
-    token = create_access_token(user.id, user.role)
+    token = create_access_token(user.id, user.role, user.session_version)
     return {
         "access_token": token,
         "token_type": "bearer",
