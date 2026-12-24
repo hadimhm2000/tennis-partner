@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f3f6ec">
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
-  {% block meta %}<meta name="description" content="هم‌بازی و پارتنر تنیس، تنیس ساحلی و پدل">{% endblock %}
+  {% block meta %}<meta name="description" content="هم‌بازی، پارتنر تمرینی و مربی تنیس، تنیس ساحلی، پدل و پیکل‌بال">{% endblock %}
   <link rel="preload" href="/static/fonts/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/lalezar.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ static('app.css') }}">
@@ -26,9 +26,11 @@
     <nav class="nav" aria-label="بخش‌های اصلی">
       <a href="/doubles" {{ cur('/doubles') }}>هم‌بازی رایگان</a>
       <a href="/partners" {{ cur('/partners') }}>پارتنرها</a>
+      <a href="/coaches" {{ cur('/coaches') }}>مربیان</a>
       {% if user %}<a href="/bookings" {{ cur('/bookings') }}>رزروهای من</a>{% else %}<a href="/rules" {{ cur('/rules') }}>قوانین</a>{% endif %}
     </nav>
     {% if user %}
+      <a href="/messages" class="icon-btn only-wide" aria-label="پیام‌ها{% if msg_unread %}، {{ msg_unread|fa }} خوانده‌نشده{% endif %}">{{ ui.icon('chat', 24) }}<span class="dot" data-messages aria-hidden="true" {% if not msg_unread %}hidden{% endif %}>{{ msg_unread|fa }}</span></a>
       <a href="/notifications" class="icon-btn" aria-label="اعلان‌ها">{{ ui.icon('bell', 24) }}<span class="dot" data-unread aria-hidden="true" {% if not notif_unread %}hidden{% endif %}>{{ notif_unread|fa }}</span></a>
       <span class="sr" role="status" data-unread-text>{% if notif_unread %}{{ notif_unread|fa }} اعلان خوانده‌نشده{% endif %}</span>
       <a href="/me" class="avatar" aria-label="حساب من">{{ user.display_name[0] }}</a>
@@ -47,17 +49,23 @@
 
 <footer class="foot">
   <div class="foot-in">
-    <nav aria-label="پیوندهای پایین صفحه"><a href="/doubles">هم‌بازی رایگان</a><a href="/partners">پارتنرها</a><a href="/rules">قوانین لغو و کارمزد</a></nav>
+    <nav aria-label="پیوندهای پایین صفحه"><a href="/doubles">هم‌بازی رایگان</a><a href="/partners">پارتنرها</a><a href="/coaches">مربیان</a><a href="/rules">قوانین لغو و کارمزد</a></nav>
     <span class="row">{{ app_name }}، {{ now_year() }}</span>
   </div>
 </footer>
 
 <nav class="tabbar" aria-label="دسترسی سریع">
-  <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>{{ ui.icon('home') }}خانه</a>
-  <a href="/doubles" {{ cur('/doubles') }}>{{ ui.icon('court') }}هم‌بازی</a>
-  <a href="/partners" {{ cur('/partners') }}>{{ ui.icon('racket') }}پارتنرها</a>
-  <a href="/bookings" {{ cur('/bookings') }}>{{ ui.icon('ticket') }}رزروها</a>
-  {% if user %}<a href="/me" {{ cur('/me') }}>{{ ui.icon('user') }}حساب من</a>{% else %}<a href="/login" {{ cur('/login') }}>{{ ui.icon('user') }}ورود</a>{% endif %}
+  {% macro tab(href, name, label, on=false, badge=0) %}<a href="{{ href }}" {% if on %}aria-current="page"{% endif %}><span class="tab-ic">{{ ui.icon(name, 24) }}{% if badge is not none %}<span class="dot" data-messages aria-hidden="true" {% if not badge %}hidden{% endif %}>{{ badge|fa }}</span>{% endif %}</span>{{ label }}</a>{% endmacro %}
+  {{ tab('/', 'home', 'خانه', path == '/', none) }}
+  {% if user %}{{ tab('/bookings', 'ticket', 'رزروها', path.startswith('/bookings') or path.startswith('/classes'), none) }}{% else %}{{ tab('/doubles', 'court', 'هم‌بازی', path.startswith('/doubles'), none) }}{% endif %}
+  <a href="/find" class="tab-ball" data-sheet="find-sheet">{{ ui.ball() }}<span>شروع</span></a>
+  {% if user %}{{ tab('/messages', 'chat', 'پیام‌ها', path.startswith('/messages'), msg_unread) }}{{ tab('/me', 'user', 'حساب من', path.startswith('/me') and not path.startswith('/messages') or path == '/coach' or path.startswith('/coach/'), none) }}
+  {% else %}{{ tab('/coaches', 'whistle', 'مربیان', path.startswith('/coaches'), none) }}{{ tab('/login', 'user', 'ورود', path.startswith('/login'), none) }}{% endif %}
 </nav>
+<dialog id="find-sheet" class="sheet" aria-labelledby="find-title">
+  <h2 id="find-title">امروز چه می‌خواهید؟</h2>
+  {{ ui.find_options() }}
+  <form method="dialog"><button class="btn btn-quiet btn-w">بستن</button></form>
+</dialog>
 </body>
 </html>

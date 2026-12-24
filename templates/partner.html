@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ partner.user.display_name }}، پارتنر {{ fa_sport.get(partner.sport) }} — {{ app_name }}{% endblock %}
+{% block title %}{{ partner.user.display_name }}، پارتنر {{ fa_sport.get(offer.sport) }} — {{ app_name }}{% endblock %}
 {% block content %}
 {{ ui.back('/partners', 'پارتنرها') }}
 <header class="row" style="align-items:flex-start;gap:16px">
@@ -7,17 +7,18 @@
   <div class="grow">
     <h1>{{ partner.user.display_name }}</h1>
     <div>{{ ui.stars(avg, count) }}</div>
-    <div class="row-wrap" style="margin-block-start:8px">{{ ui.sport_tag(partner.sport) }}<span class="tag">{{ fa_play_type.get(partner.play_type)|replace('فقط بازی ', 'فقط ') }}</span><span class="tag">سطح {{ fa_level.get(partner.level) }}</span>{% if partner.years_experience %}<span class="tag">{{ partner.years_experience|fa }} سال سابقه</span>{% endif %}<span class="tag">{{ partner.play_location|fa }}</span></div>
+    <div class="row-wrap" style="margin-block-start:8px">{% for o in partner.sports %}<span class="tag tag-{{ o.sport }}">{{ fa_sport.get(o.sport) }}، {{ fa_level.get(o.level) }}</span>{% endfor %}<span class="tag">{{ fa_play_type.get(partner.play_type)|replace('فقط بازی ', 'فقط ') }}</span>{% if partner.years_experience %}<span class="tag">{{ partner.years_experience|fa }} سال سابقه</span>{% endif %}<span class="tag">{{ partner.play_location|fa }}</span></div>
     {% if partner.bio %}<p style="margin-block-start:12px;max-width:65ch">{{ partner.bio|fa }}</p>{% endif %}
   </div>
 </header>
 
 <section class="section card" aria-labelledby="cal">
   <div class="between" style="flex-wrap:wrap"><h2 id="cal">ساعت بازی را انتخاب کنید</h2>
-    <span><b class="num" style="font-size:1.35rem">{{ partner.hourly_price|toman }}</b> <span class="muted small">هر ساعت</span></span></div>
+    {% if partner.sports|length == 1 %}<span><b class="num" style="font-size:1.35rem">{{ offer.hourly_price|toman }}</b> <span class="muted small">هر ساعت</span></span>{% endif %}</div>
 {% if first_free or calendar|selectattr('hours')|list %}
   <form method="get" action="/book" id="book">
     <input type="hidden" name="partner_id" value="{{ partner.id }}">
+    {% if partner.sports|length > 1 %}<fieldset class="f" style="margin-block:16px 4px"><legend>رشته و قیمت هر ساعت</legend><div class="opts opts-even">{% for o in partner.sports %}{{ ui.opt('sport', o.sport, fa_sport.get(o.sport), small=o.hourly_price|toman, checked=o.sport == offer.sport) }}{% endfor %}</div></fieldset>{% else %}<input type="hidden" name="sport" value="{{ offer.sport }}">{% endif %}
     <div class="two" style="margin-block:16px 20px">
       {% if partner.play_type == 'both' %}<fieldset class="f"><legend>نوع بازی</legend><div class="opts">{{ ui.opt('match_type', 'singles', 'تکی', checked=true) }}{{ ui.opt('match_type', 'doubles', 'دوبل') }}</div></fieldset>
       {% else %}<input type="hidden" name="match_type" value="{{ partner.play_type }}">{% endif %}
@@ -40,17 +41,15 @@
   </form>
   {% for day in calendar %}{% for s in day.hours if s.taken %}<form id="alert-{{ day.date.isoformat() }}-{{ s.h }}" method="post" action="/ui/alerts" hidden><input type="hidden" name="partner_id" value="{{ partner.id }}"><input type="hidden" name="date" value="{{ day.date.isoformat() }}"><input type="hidden" name="hour" value="{{ s.h }}"></form>{% endfor %}{% endfor %}
 {% else %}
-  <p class="muted" style="margin-block-start:10px">در دو هفته آینده زمان آزادی ثبت نشده است. <a href="/partners?sport={{ partner.sport }}">پارتنرهای دیگر {{ fa_sport.get(partner.sport) }}</a></p>
+  <p class="muted" style="margin-block-start:10px">در دو هفته آینده زمان آزادی ثبت نشده است. <a href="/partners?sport={{ offer.sport }}">پارتنرهای دیگر {{ fa_sport.get(offer.sport) }}</a></p>
 {% endif %}
 </section>
 
-{% if not is_me %}
-<section class="section card between" style="flex-wrap:wrap">
-  {% if package %}<div><h3>{{ package.sessions_remaining|fa }} جلسه از بسته شما مانده</h3><p class="muted small">رزرو بعدی خودکار از بسته کم می‌شود و فقط کارمزد جلسه را می‌پردازید.</p></div>
-  {% else %}<div><h3>بسته ۱۰ جلسه‌ای با ۱۰٪ تخفیف</h3><p class="muted small">هر جلسه {{ package_price|toman }} به‌جای {{ partner.hourly_price|toman }}</p></div><a href="/packages/new?partner_id={{ partner.id }}" class="btn btn-line">دیدن جزئیات بسته</a>{% endif %}
-</section>
+{% if not is_me and partner.is_listed %}
+<section class="section"><h2>بسته ۱۰ جلسه‌ای با ۱۰٪ تخفیف</h2><div class="items" style="margin-block-start:14px">{% for o in partner.sports %}{% set pkg = packages.get(o.sport) %}
+  <div class="item" style="flex-wrap:wrap"><span class="grow" style="min-width:190px"><b>{{ fa_sport.get(o.sport) }}</b><span class="muted small" style="display:block">{% if pkg %}{{ pkg.sessions_remaining|fa }} جلسه از بسته شما مانده؛ رزرو بعدی از آن کم می‌شود و فقط کارمزد جلسه را می‌پردازید.{% else %}هر جلسه {{ package_prices[o.sport]|toman }} به‌جای {{ o.hourly_price|toman }}{% endif %}</span></span>{% if not pkg %}<a href="/packages/new?partner_id={{ partner.id }}&sport={{ o.sport }}" class="btn btn-line btn-s">جزئیات بسته</a>{% endif %}</div>{% endfor %}</div></section>
 {% endif %}
-
+{{ ui.credentials(partner.user.credentials) }}
 {% if reviews %}
 <section class="section"><h2>نظر بازیکن‌ها</h2>
   <div class="items" style="margin-block-start:14px">{% for r in reviews %}<div class="item" style="display:block"><div class="between"><b>{{ r.requester.display_name.split(' ')[0] }}</b><span class="star" role="img" aria-label="{{ r.rating|fa }} از ۵">{{ '★' * r.rating }}</span></div><p>{{ r.review|fa }}</p><span class="small muted">{{ r.start_at|tehran|shamsi_date(false) }}</span></div>{% endfor %}</div></section>

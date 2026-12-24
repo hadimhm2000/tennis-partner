@@ -3,6 +3,7 @@
     TEST_DATABASE_URL=postgresql+psycopg://user:pass@localhost/test_db python -m pytest tests/test_concurrency.py
 """
 import threading
+from contextlib import suppress
 from datetime import timedelta
 
 import pytest
@@ -13,6 +14,7 @@ from app.models import Booking, DoubleMatchPlayer, LedgerEntry, utcnow
 from app.services import booking as booking_service
 from app.services import doubles as doubles_service
 from app.services import payments
+from app.services.errors import DomainError
 from app.utils.tz import next_days
 
 from .conftest import assert_money_consistent, give, make_partner, make_user, utc_slot, wide_window
@@ -104,3 +106,32 @@ def test_last_seat_goes_to_one_player(db, _):
     together(*[lambda c=c: c.post(f"/ui/doubles/{m.id}/join").status_code for c in cs])
     with SessionLocal() as s:
         assert s.scalar(select(func.count(DoubleMatchPlayer.id))) == 2
+
+
+def test_two_clicks_on_subscription_and_two_classes_in_one_slot(db):
+    """دو خرید هم‌زمان با موجودی یک اشتراک، و دو کلاس هم‌زمان در یک ساعت: فقط یکی از هر کدام."""
+    from app.models import CoachClass, CoachProfile, CoachSubscription, User
+    from app.services import coaching
+    from app.utils.tz import next_days
+
+    user = make_user(db, name="مربی")
+    coach = coaching.create_profile(db, user, sports_csv=",tennis,", formats_csv=",private,", session_price=None)
+    student = coaching.save_student(db, coach, "شاگرد", "09350000011", None, "")
+    give(db, user, 1_500_000)
+    db.commit()
+    uid, cid, sid, day = user.id, coach.id, student.id, next_days(3)[2]
+
+    def buy():
+        with SessionLocal() as s, suppress(DomainError):
+            coaching.buy_subscription(s, s.get(User, uid), "monthly")
+            s.commit()
+
+    def add():
+        with SessionLocal() as s, suppress(DomainError):
+            coaching.create_classes(s, s.get(CoachProfile, cid), "tennis", day, 600, 60, "زمین", 0, "", {sid: 0}, notify=False)
+            s.commit()
+
+    together(*[buy] * 6, *[add] * 6)
+    db.expire_all()
+    assert db.query(CoachSubscription).count() == 1 and db.query(CoachClass).count() == 1
+    assert_money_consistent(db)

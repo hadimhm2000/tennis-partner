@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
-from app.models import AvailabilityWindow, Booking, PartnerProfile, User
+from app.models import AvailabilityWindow, Booking, PartnerProfile, PartnerSport, User
 from app.services import availability as availability_service
 from app.services import notifications, packages as packages_service, slot_alerts
 from app.services import wallet as wallet_service
@@ -31,12 +31,18 @@ def check_slot(
     start_utc: datetime,
     friendly: bool = False,
     match_type: str = "singles",
+    sport: str | None = None,
 ) -> None:
     """همه شرط‌های رزرو به‌جز پول — پیش از فرستادن کاربر به درگاه هم صدا زده می‌شود."""
     settings = get_settings()
 
     if requester.id == partner.user_id:
         raise DomainError("نمی‌توانید از خودتان رزرو کنید")
+
+    if not partner.is_listed:
+        raise DomainError("این پارتنر فعلاً رزرو نمی‌پذیرد")
+    if partner.offer(sport) is None:
+        raise DomainError("این پارتنر در این رشته بازی نمی‌کند")
 
     if match_type not in ("singles", "doubles"):
         raise DomainError("نوع بازی فقط تکی یا دوبل می‌تواند باشد")
@@ -91,24 +97,27 @@ def create_booking(
     start_utc: datetime,
     friendly: bool = False,
     match_type: str = "singles",
+    sport: str | None = None,
 ) -> Booking:
     """ایجاد درخواست رزرو — قیمت فقط از دیتابیس؛ رزرو پول طبق بخش ۴.
 
     match_type: تکی (singles) یا دوبل (doubles) — باید با play_type پارتنر سازگار باشد.
     """
-    check_slot(db, requester, partner, start_utc, friendly, match_type)
+    check_slot(db, requester, partner, start_utc, friendly, match_type, sport)
+    offer = partner.offer(sport)
 
     # قیمت فقط از دیتابیس (بخش ۸) — با بسته: قیمت جلسه با تخفیف
     package = None
     if friendly:
         price = 0
     else:
-        package = packages_service.get_active_package(db, requester.id, partner.id)
-        price = package.price_per_session if package else partner.hourly_price
+        package = packages_service.get_active_package(db, requester.id, partner.id, offer.sport)
+        price = package.price_per_session if package else offer.hourly_price
 
     booking = Booking(
         requester_id=requester.id,
         partner_id=partner.id,
+        sport=offer.sport,
         start_at=start_utc,
         price=price,
         is_friendly=friendly,
@@ -360,21 +369,29 @@ def search_partners(
     اگر «دوبل» انتخاب شود فقط پارتنرهای دوبل (و «هر دو»).
     friendly_only: فقط پارتنرهایی که هم‌بازی رایگان ارائه می‌دهند.
     """
-    stmt = select(PartnerProfile).options(selectinload(PartnerProfile.user))
+    # رشته، سطح و قیمت باید در «یک» ردیف جور باشند: پدل حرفه‌ای با قیمت پدل، نه با قیمت تنیس
+    offers = select(PartnerSport.partner_id, func.min(PartnerSport.hourly_price).label("price"))
     if sport:
-        stmt = stmt.where(PartnerProfile.sport == sport)
+        offers = offers.where(PartnerSport.sport == sport)
     if level:
-        stmt = stmt.where(PartnerProfile.level == level)
+        offers = offers.where(PartnerSport.level == level)
     if max_price is not None:
-        stmt = stmt.where(PartnerProfile.hourly_price <= int(max_price))
+        offers = offers.where(PartnerSport.hourly_price <= int(max_price))
+    offers = offers.group_by(PartnerSport.partner_id).subquery()
+
+    stmt = (
+        select(PartnerProfile)
+        .join(offers, offers.c.partner_id == PartnerProfile.id)
+        .where(PartnerProfile.is_listed.is_(True))
+        .options(selectinload(PartnerProfile.user).selectinload(User.credentials))
+    )
     if play_type in ("singles", "doubles"):
         stmt = stmt.where(PartnerProfile.play_type.in_((play_type, "both")))
     if friendly_only:
         stmt = stmt.where(PartnerProfile.offers_friendly.is_(True))
     if available_on is not None:
-        stmt = stmt.join(
-            AvailabilityWindow, AvailabilityWindow.partner_id == PartnerProfile.id
-        ).where(AvailabilityWindow.date == available_on)
-        stmt = stmt.distinct()
-    stmt = stmt.order_by(PartnerProfile.hourly_price.asc(), PartnerProfile.id)
+        stmt = stmt.where(PartnerProfile.id.in_(
+            select(AvailabilityWindow.partner_id).where(AvailabilityWindow.date == available_on)
+        ))
+    stmt = stmt.order_by(offers.c.price.asc(), PartnerProfile.id)
     return list(db.scalars(stmt))

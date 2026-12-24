@@ -79,19 +79,24 @@ def _calendar(db: Session, partner: PartnerProfile, user: User | None) -> list[d
 
 
 @html.get("/partners/{partner_id}")
-def partner_page(partner_id: int, request: Request, db: Session = DbSession, user: User | None = OptionalUser):
+def partner_page(
+    partner_id: int, request: Request, sport: str = "", db: Session = DbSession, user: User | None = OptionalUser
+):
     maintenance.run_maintenance_safe(db)
     partner = db.get(PartnerProfile, partner_id)
-    if partner is None:
+    if partner is None or (not partner.is_listed and (user is None or user.id != partner.user_id)):
         raise DomainError("این پارتنر پیدا نشد", 404)
+    offer = partner.offer(sport) or partner.offer(None)
     avg, count = booking_service.partner_rating(db, partner.id)
     calendar = _calendar(db, partner, user)
     first_free = next((day["date"] for day in calendar if day["free"]), None)
     return render(
         request, "partner.html", db=db, user=user, partner=partner, avg=avg, count=count,
         reviews=booking_service.partner_reviews(db, partner.id), calendar=calendar, first_free=first_free,
-        package=packages_service.get_active_package(db, user.id, partner.id) if user else None,
-        package_price=money.package_session_price(partner.hourly_price),
+        offer=offer, packages={
+            s.sport: packages_service.get_active_package(db, user.id, partner.id, s.sport) for s in partner.sports
+        } if user else {},
+        package_prices={s.sport: money.package_session_price(s.hourly_price) for s in partner.sports},
         is_me=user is not None and partner.user_id == user.id,
     )
 

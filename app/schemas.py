@@ -3,10 +3,14 @@ import re
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app import money
 from app.services.errors import DomainError
+
+
+Sport = Literal["tennis", "beach_tennis", "paddle", "pickleball"]
+Level = Literal["beginner", "intermediate", "advanced", "pro"]
 
 
 class OTPRequestIn(BaseModel):
@@ -45,24 +49,40 @@ def normalize_sheba(raw: str) -> str:
     return value
 
 
-class PartnerProfileIn(BaseModel):
-    sport: Literal["tennis", "beach_tennis", "paddle"]
-    level: Literal["beginner", "intermediate", "advanced", "pro"]
-    years_experience: int = Field(0, ge=0, le=60)
+def check_price(v: int) -> int:
+    """قیمت آزاد است؛ فقط عددهایی که به‌وضوح اشتباه تایپی‌اند رد می‌شوند."""
+    if not (money.PRICE_MIN <= v <= money.PRICE_MAX):
+        raise DomainError("قیمت را کامل و به تومان بنویسید؛ مثلاً ۴۰۰٬۰۰۰")
+    return v
+
+
+class PartnerSportIn(BaseModel):
+    sport: Sport
+    level: Level
     hourly_price: int = Field(..., gt=0)
+
+    _price = field_validator("hourly_price")(check_price)
+
+
+class PartnerProfileIn(BaseModel):
+    """sports برای چند رشته؛ یا به شکل قدیمی sport و level و hourly_price برای یک رشته."""
+    sport: Sport | None = None
+    level: Level | None = None
+    hourly_price: int | None = Field(None, gt=0)
+    sports: list[PartnerSportIn] = Field(default_factory=list, max_length=4)
+    years_experience: int = Field(0, ge=0, le=60)
     play_location: str = Field("یزد", max_length=120)
     offers_friendly: bool = False
     play_type: Literal["singles", "doubles", "both"] = "both"
     bio: str = Field("", max_length=2000)
 
-    @field_validator("hourly_price")
-    @classmethod
-    def check_price(cls, v: int) -> int:
-        if not (money.PRICE_MIN <= v <= money.PRICE_MAX):
-            raise DomainError(
-                f"قیمت ساعتی باید بین {money.PRICE_MIN:,} و {money.PRICE_MAX:,} تومان باشد"
-            )
-        return v
+    @model_validator(mode="after")
+    def _fill_sports(self):
+        if not self.sports:
+            if not (self.sport and self.level and self.hourly_price):
+                raise DomainError("دست‌کم یک رشته با سطح و قیمت لازم است")
+            self.sports = [PartnerSportIn(sport=self.sport, level=self.level, hourly_price=self.hourly_price)]
+        return self
 
 
 class ProfileIn(BaseModel):
@@ -103,6 +123,7 @@ class BookingCreateIn(BaseModel):
     start: datetime  # ISO 8601؛ اگر بدون منطقه زمانی باشد به‌عنوان وقت تهران گرفته می‌شود
     friendly: bool = False
     match_type: Literal["singles", "doubles"] = "singles"  # تکی یا دوبل
+    sport: Sport | None = None  # اگر نیاید، رشته اول پارتنر
 
 
 class BookingCancelIn(BaseModel):
@@ -120,6 +141,7 @@ class TopupIn(BaseModel):
 
 class PackageIn(BaseModel):
     partner_id: int
+    sport: Sport | None = None
 
 
 class WithdrawIn(BaseModel):
@@ -135,6 +157,7 @@ class BookingOut(BaseModel):
     id: int
     partner_id: int
     requester_id: int
+    sport: str
     start_at: datetime
     price: int
     commission: int
@@ -149,11 +172,11 @@ class BookingOut(BaseModel):
 
 class DoubleMatchIn(BaseModel):
     """ساخت دعوت‌نامه بازی دوبل — کاملاً رایگان."""
-    sport: Literal["tennis", "beach_tennis", "paddle"]
+    sport: Sport
     date: date
     start_hour: int = Field(..., ge=6, le=23)
     location: str = Field("یزد", max_length=120)
-    level: Literal["beginner", "intermediate", "advanced", "pro"] = "intermediate"
+    level: Level = "intermediate"
     match_type: Literal["singles", "doubles"] = "doubles"  # تکی یا دوبل
     players_needed: int = Field(1, ge=1, le=3)
     note: str = Field("", max_length=500)

@@ -137,14 +137,78 @@
   }
 
   /* ---------- محاسبه کارمزد: همان فرمول app/money.py ---------- */
-  var range = $('#price-range');
-  if (range) {
+  var calc = $('#calc-price');
+  if (calc) {
     var half = function (n, d) { return Math.floor((n * 2 + d) / (2 * d)); };
-    range.addEventListener('input', function () {
-      var p = +range.value, fee = half(p * 750, 10000);
+    calc.addEventListener('input', function () {
+      var p = +latin(calc.value).replace(/\D/g, '').slice(0, 10), fee = half(p * 750, 10000);
       var v = { price: p, fee: fee, pay: p + fee, share: p - fee };
       $$('[data-v]').forEach(function (el) { el.textContent = money(v[el.dataset.v]) + ' تومان'; });
     });
+  }
+
+  /* ---------- برگه «شروع» از توپ وسط نوار؛ بدون اسکریپت همان لینک /find باز می‌شود ---------- */
+  $$('[data-sheet]').forEach(function (a) {
+    var sheet = doc.getElementById(a.dataset.sheet);
+    if (!sheet || !sheet.showModal) return;
+    a.setAttribute('aria-haspopup', 'dialog');
+    a.addEventListener('click', function (e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault(); sheet.showModal(); a.classList.add('is-open');
+    });
+    sheet.addEventListener('click', function (e) { if (e.target === sheet) sheet.close(); });
+    sheet.addEventListener('close', function () { a.classList.remove('is-open'); });
+  });
+
+  /* ---------- رمز عبور: نمایش و سنجش زنده. قواعد همان app/services/passwords.py است ---------- */
+  $$('[data-reveal]').forEach(function (b) {
+    var input = doc.getElementById(b.dataset.reveal);
+    b.hidden = false;
+    b.addEventListener('click', function () {
+      var show = input.type === 'password';
+      input.type = show ? 'text' : 'password'; b.textContent = show ? 'پنهان' : 'نمایش'; input.focus();
+    });
+  });
+  var pw = $('[data-strength]');
+  if (pw) {
+    var guessable = ['password', 'passw0rd', 'p@ssw0rd', 'qwerty', '123456', 'abcdef', 'abc123', 'iloveyou', 'admin', 'tennis123', 'setyar'];
+    var state = $('[data-strength-text]'), meter = $('.strength'), intro = state.textContent;
+    var check = function () {
+      var v = latin(pw.value), low = v.toLowerCase(), digits = v.replace(/\D/g, ''), tail = pw.dataset.mobile.slice(-7);
+      var ok = {
+        length: v.length >= pw.minLength,
+        case: /[a-z]/.test(v) && /[A-Z]/.test(v),
+        digit: digits.length > 0,
+        guess: v.length > 0 && !guessable.some(function (g) { return low.indexOf(g) > -1; }) && digits.indexOf(tail) < 0 && new Set(low).size >= 4
+      };
+      var met = 0;
+      $$('[data-rule]').forEach(function (li) { var y = ok[li.dataset.rule]; met += y ? 1 : 0; li.classList.toggle('is-ok', y); });
+      var strong = met === 4, level = !v ? 0 : strong ? (/[^A-Za-z0-9]/.test(v) || v.length >= 12 ? 4 : 3) : met >= 3 ? 2 : 1;
+      meter.dataset.level = level;
+      var text = [intro, 'ضعیف است؛ موردهای تیک‌نخورده را اضافه کنید', 'نزدیک است؛ یک مورد کم دارد', 'این رمز قوی است', 'این رمز خیلی قوی است'][level];
+      if (state.textContent !== text) state.textContent = text;
+    };
+    pw.addEventListener('input', check); check();
+  }
+  var carry = $('[data-carry-mobile]');
+  if (carry) carry.addEventListener('click', function () {
+    var m = $('#mobile').value; if (m) carry.href += '&mobile=' + encodeURIComponent(latin(m));
+  });
+
+  /* ---------- گفت‌وگو: پیام تازه بدون تازه کردن صفحه ---------- */
+  var thread = $('[data-thread]');
+  if (thread) {
+    var last = thread.lastElementChild; if (last) last.scrollIntoView({ block: 'end' });
+    setInterval(function () {
+      if (doc.hidden) return;
+      fetch(location.pathname, { headers: { Accept: 'text/html' } }).then(function (r) { return r.ok && !r.redirected ? r.text() : ''; }).then(function (t) {
+        var next = t && new DOMParser().parseFromString(t, 'text/html').querySelector('[data-thread]');
+        if (!next || next.innerHTML === thread.innerHTML) return;
+        var more = next.children.length > thread.children.length;
+        thread.replaceChildren.apply(thread, Array.prototype.slice.call(next.children));
+        if (more) thread.lastElementChild.scrollIntoView({ block: 'end', behavior: 'smooth' });
+      }).catch(function () {});
+    }, 8000);
   }
 
   /* ---------- شمار اعلان‌ها ---------- */
@@ -154,6 +218,7 @@
       if (doc.hidden) return;
       fetch('/notifications/unread-count').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
         if (!d) return;
+        $$('[data-messages]').forEach(function (m) { m.hidden = !d.messages; m.textContent = fa(d.messages > 99 ? '99+' : d.messages); });
         dot.hidden = !d.count; dot.textContent = fa(d.count > 99 ? '99+' : d.count);
         var live = $('[data-unread-text]'), msg = d.count ? fa(d.count) + ' اعلان خوانده‌نشده' : '';
         if (live.textContent !== msg) live.textContent = msg;

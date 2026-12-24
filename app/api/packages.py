@@ -19,9 +19,10 @@ def buy_package(payload: PackageIn, db: Session = DbSession, user: User = Depend
     partner = db.get(PartnerProfile, payload.partner_id)
     if partner is None:
         raise DomainError("پارتنر پیدا نشد", 404)
-    package = packages_service.purchase_package(db, user, partner)
+    package = packages_service.purchase_package(db, user, partner, payload.sport)
     return {
         "id": package.id,
+        "sport": package.sport,
         "sessions_total": package.sessions_total,
         "sessions_remaining": package.sessions_remaining,
         "price_per_session": package.price_per_session,

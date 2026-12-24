@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}کلاس‌های من — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{{ ui.back('/bookings', 'رزروهای من') }}
+<h1>کلاس‌های من</h1>
+{% macro rows(list) %}<div class="items" style="margin-block-start:14px">{% for k in list %}<a href="/coaches/{{ k.coach_id }}" class="item"><span class="grow"><b>{{ k.start_at|tehran|shamsi_date }}، ساعت {{ k.start_at|tehran|shamsi_time }}</b><span class="small muted" style="display:block">{{ fa_sport.get(k.sport) }} با {{ k.coach.user.display_name }}، {{ k.minutes|duration }}، {{ k.location|fa }}</span></span>{% if k.status == 'cancelled' %}<span class="tag tag-bad">لغو شد</span>{% endif %}<span class="chev">{{ ui.icon('next', 18) }}</span></a>{% endfor %}</div>{% endmacro %}
+{% if upcoming %}{{ rows(upcoming) }}{% else %}<div class="empty" style="margin-block-start:16px"><h3>کلاسی در پیش ندارید</h3><p>وقتی مربی برایتان کلاس ثبت کند، اینجا می‌آید و پیش از کلاس یادآوری می‌گیرید.</p><a href="/coaches" class="btn">پیدا کردن مربی</a></div>{% endif %}
+{% if past %}<section class="section"><h2>کلاس‌های گذشته</h2>{{ rows(past) }}</section>{% endif %}
+{% endblock %}

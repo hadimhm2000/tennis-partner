@@ -26,6 +26,9 @@ def get_current_user(request: Request, db: Session = DbSession) -> User:
     user = db.get(User, int(payload["sub"]))
     if user is None or not user.is_active:
         raise DomainError("کاربر یافت نشد یا غیرفعال است", 401)
+    if payload.get("ver", 0) != user.session_version:
+        raise DomainError("رمز حساب عوض شده است؛ دوباره وارد شوید", 401)
+    request.state.token = payload
     return user
 
 

@@ -103,41 +103,45 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent.p
 
 # ---------------------------------------------------------------- میان‌افزارها
 
-# مسیرهایی که نباید به قوانین ریدایرکت شوند
-_RULES_EXEMPT = (
-    "/rules", "/login", "/logout", "/static", "/health", "/docs", "/openapi.json", "/offline",
+# مسیرهایی که پیش از تعیین رمز و پذیرش قوانین هم باز می‌مانند
+_ONBOARDING_EXEMPT = (
+    "/rules", "/password", "/login", "/logout", "/static", "/health", "/docs", "/openapi.json", "/offline",
     "/notifications/unread-count", "/wallet/mock-pay", "/wallet/callback", "/favicon.ico", "/manifest", "/sw.js",
 )
 
 
-def _must_accept_rules(token: str) -> bool:
+def _next_step(token: str, target: str) -> str:
+    """قدم ناتمام کاربر (رمز یا قوانین)؛ اگر همه چیز کامل باشد خود target."""
     from app.db import SessionLocal
     from app.models import User
+    from app.pages.common import onboarding
     from app.security import decode_access_token
 
     try:
-        user_id = int(decode_access_token(token)["sub"])
+        payload = decode_access_token(token)
+        user_id = int(payload["sub"])
     except (DomainError, KeyError, ValueError):
-        return False  # توکن نامعتبر → خود صفحه به ورود هدایت می‌کند
+        return target  # توکن نامعتبر → خود صفحه به ورود هدایت می‌کند
     with SessionLocal() as db:
         user = db.get(User, user_id)
-        return user is not None and user.is_active and not user.accepted_rules_at
+        if user is None or not user.is_active or payload.get("ver", 0) != user.session_version:
+            return target
+        return onboarding(user, target)
 
 
 @app.middleware("http")
-async def rules_gate_middleware(request: Request, call_next):
-    """قوانین، همان لحظه بعد از ورود (یک‌بار) نشان داده می‌شود.
+async def onboarding_middleware(request: Request, call_next):
+    """تعیین رمز و سپس قوانین، همان لحظه بعد از ورود و فقط یک بار (خواسته صریح کارفرما).
 
-    اگر کاربرِ واردشده هنوز قوانین را نپذیرفته باشد، صفحات مرورگری به /rules
-    هدایت می‌شوند؛ پس از پذیرش دیگر هیچ‌وقت پرسیده نمی‌شود (خواسته صریح کارفرما).
     درخواست‌های API/JSON دست‌نخورده می‌مانند.
     """
     path = request.url.path
     token = request.cookies.get("token")
-    if request.method == "GET" and token and wants_html(request) and not path.startswith(_RULES_EXEMPT):
-        if await run_in_threadpool(_must_accept_rules, token):
-            target = path + (f"?{request.url.query}" if request.url.query else "")
-            return RedirectResponse(f"/rules?next={quote(target)}", status_code=303)
+    if request.method == "GET" and token and wants_html(request) and not path.startswith(_ONBOARDING_EXEMPT):
+        target = path + (f"?{request.url.query}" if request.url.query else "")
+        step = await run_in_threadpool(_next_step, token, target)
+        if step != target:
+            return RedirectResponse(step, status_code=303)
     return await call_next(request)
 
 

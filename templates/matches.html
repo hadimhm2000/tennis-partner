@@ -24,7 +24,7 @@
   <div class="items" style="margin-block-start:14px">
   {% for p in friendly_partners %}
     <a href="/partners/{{ p.id }}" class="item"><span class="avatar" aria-hidden="true">{{ p.user.display_name[0] }}</span>
-      <span class="grow"><b>{{ p.user.display_name }}</b><span class="muted small" style="display:block">{{ fa_sport.get(p.sport) }}، سطح {{ fa_level.get(p.level) }}، {{ p.play_location|fa }}</span></span>
+      <span class="grow"><b>{{ p.user.display_name }}</b><span class="muted small" style="display:block">{% for o in p.sports %}{{ fa_sport.get(o.sport) }}{% if not loop.last %} و {% endif %}{% endfor %}، {{ p.play_location|fa }}</span></span>
       <span class="chev">{{ ui.icon('next', 18) }}</span></a>
   {% endfor %}</div></section>
 {% endif %}

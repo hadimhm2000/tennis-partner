@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import Booking
 from app.services import booking as booking_service
-from app.services import notifications, payments
+from app.services import coaching, notifications, passwords, payments
 from app.utils.tz import utcnow as now_fn
 
 logger = logging.getLogger(__name__)
@@ -85,7 +85,12 @@ def run_maintenance(db: Session, reconcile: bool = True) -> dict:
         booking_service.auto_complete_booking(db, booking)
         completed_count += 1
 
-    # ۴) پرداخت‌هایی که کاربر انجام داده ولی تأییدشان نیمه‌کاره مانده است
+    # ۴) یادآوری کلاس‌ها، خبر پایان اشتراک مربیان و پاک کردن شمارنده‌های کهنه ورود
+    reminder_count += coaching.send_reminders(db)
+    coaching.notify_expiring(db)
+    passwords.purge_attempts(db)
+
+    # ۵) پرداخت‌هایی که کاربر انجام داده ولی تأییدشان نیمه‌کاره مانده است
     reconciled = payments.reconcile_pending(db) if reconcile else 0
 
     return {

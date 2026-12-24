@@ -1,4 +1,6 @@
-"""صفحه اول، ورود، قوانین، اعلان‌ها و فایل‌های نصب روی گوشی."""
+"""صفحه اول، ورود، رمز عبور، قوانین، اعلان‌ها و فایل‌های نصب روی گوشی."""
+import time
+
 from fastapi import Form, Request
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -11,13 +13,15 @@ from app.pages.common import (
     OptionalUser,
     field_errors,
     my_partner,
+    onboarding,
     page_router,
     read_text,
+    start_session,
 )
-from app.security import create_access_token, normalize_mobile
+from app.security import normalize_mobile
 from app.services import booking as booking_service
 from app.services import doubles as doubles_service
-from app.services import maintenance
+from app.services import chat, coaching, maintenance, passwords
 from app.services import notifications as notifications_service
 from app.services import otp as otp_service
 from app.services import wallet as wallet_service
@@ -32,7 +36,12 @@ settings = get_settings()
 def index(request: Request, db: Session = DbSession, user: User | None = OptionalUser):
     if user is None:
         matches = doubles_service.list_matches(db)[:3]
-        return render(request, "index.html", db=db, matches=matches)
+        coaches = coaching.search(db)[:3]
+        return render(
+            request, "index.html", db=db, matches=matches, coaches=coaches,
+            coach_ratings=coaching.ratings(db, [c.id for c in coaches]),
+            trial_days=settings.coach_trial_days, monthly=settings.coach_monthly_price,
+        )
 
     maintenance.run_maintenance_safe(db)
     partner = my_partner(db, user)
@@ -45,7 +54,8 @@ def index(request: Request, db: Session = DbSession, user: User | None = Optiona
     ]
     mine = [m for m in doubles_service.list_matches(db) if doubles_service.is_joined(m, user)]
     if partner:  # بازی‌های هم‌رشته با کاربر جلوتر می‌آیند
-        joinable.sort(key=lambda m: m.sport != partner.sport)
+        mine_sports = {s.sport for s in partner.sports}
+        joinable.sort(key=lambda m: m.sport not in mine_sports)
     unrated = [
         b for b in booking_service.list_bookings(db, user, "requester", "past")
         if b.status == "done" and b.rating is None
@@ -54,8 +64,15 @@ def index(request: Request, db: Session = DbSession, user: User | None = Optiona
         request, "home.html", db=db, user=user, partner=partner,
         next_booking=booking_service.next_booking(db, user), requests=requests[:3],
         requests_count=len(requests), joinable=joinable[:3], mine=mine[:2], unrated=unrated,
-        wallet=wallet_service.ensure_wallet(db, user),
+        wallet=wallet_service.ensure_wallet(db, user), my_classes=coaching.my_classes(db, user, limit=2),
+        coach=user.coach_profile,
     )
+
+
+@router.get("/find")
+def find_page(request: Request, db: Session = DbSession, user: User | None = OptionalUser):
+    """مقصد دکمه وسط نوار پایین وقتی اسکریپت در دسترس نیست؛ همان گزینه‌ها به شکل صفحه."""
+    return render(request, "find.html", db=db, user=user)
 
 
 # ---------------------------------------------------------------- ورود
@@ -94,19 +111,64 @@ def login_step2(
     except DomainError as exc:
         db.rollback()
         return _login_page(request, 2, mobile, next, exc.status_code, errors=field_errors(exc, "code"))
-    target = safe_path(next)
-    if not user.accepted_rules_at:
-        from urllib.parse import quote
+    return start_session(redirect(onboarding(user, safe_path(next))), user, "otp")
 
-        target = f"/rules?next={quote(target)}"
-    response = redirect(target)
-    # Lax و نه Strict: با Strict، کاربری که از درگاه بانک برمی‌گردد خارج‌شده دیده می‌شود.
-    # فرم‌های POST از سایت‌های دیگر همچنان بدون کوکی می‌رسند.
-    response.set_cookie(
-        "token", create_access_token(user.id, user.role), httponly=True, samesite="lax",
-        max_age=settings.jwt_expire_days * 24 * 3600, secure=settings.is_production,
+
+@router.get("/login/password")
+def login_password_page(request: Request, user: User | None = OptionalUser, next: str = "/", mobile: str = ""):
+    if user is not None:
+        return redirect(safe_path(next))
+    return _login_page(request, 3, mobile[:20], next)
+
+
+@router.post("/login/password")
+def login_password(
+    request: Request, db: Session = DbSession, mobile: str = Form(""), password: str = Form(""), next: str = Form("/")
+):
+    try:
+        user = passwords.login(db, mobile, password, ip=client_ip(request))
+    except DomainError as exc:
+        db.rollback()
+        return _login_page(request, 3, mobile, next, exc.status_code, errors=field_errors(exc, "password"))
+    return start_session(redirect(onboarding(user, safe_path(next))), user, "password")
+
+
+# ---------------------------------------------------------------- رمز عبور
+
+def _fresh_otp(request: Request) -> bool:
+    """همین حالا با کد پیامکی وارد شده → می‌تواند بدون رمز قبلی رمز نو بگذارد (فراموشی رمز)."""
+    token = getattr(request.state, "token", {})
+    return token.get("via") == "otp" and time.time() - token.get("iat", 0) < passwords.FRESH_OTP.total_seconds()
+
+
+def _password_page(request, db, user, next_, errors=None, status=200):
+    return render(
+        request, "password.html", db=db, user=user, next=safe_path(next_), rules=passwords.RULES,
+        first=not user.password_hash, ask_current=bool(user.password_hash) and not _fresh_otp(request),
+        min_length=passwords.MIN_LENGTH, errors=errors or {}, status_code=status,
     )
-    return response
+
+
+@router.get("/password")
+def password_page(request: Request, db: Session = DbSession, user: User = CurrentUser, next: str = "/me"):
+    return _password_page(request, db, user, next)
+
+
+@router.post("/password")
+def password_save(
+    request: Request, db: Session = DbSession, user: User = CurrentUser,
+    password: str = Form(""), current: str = Form(""), next: str = Form("/me"),
+):
+    first = not user.password_hash
+    try:
+        if not first and not _fresh_otp(request):
+            passwords.confirm_current(db, user, current, client_ip(request))
+        passwords.set_password(user, password)
+    except DomainError as exc:
+        db.rollback()
+        return _password_page(request, db, user, next, field_errors(exc, "password"), exc.status_code)
+    message = "رمز عبور ذخیره شد." if first else "رمز عوض شد و دستگاه‌های دیگر از حساب خارج شدند."
+    return start_session(redirect(onboarding(user, safe_path(next)), ok=message), user, "password")
 
 
 @router.post("/logout")
@@ -156,7 +218,9 @@ def notifications_read_all(db: Session = DbSession, user: User = CurrentUser):
 
 @router.get("/notifications/unread-count")
 def notifications_unread_count(db: Session = DbSession, user: User | None = OptionalUser):
-    return {"count": notifications_service.unread_count(db, user.id) if user else 0}
+    if user is None:
+        return {"count": 0, "messages": 0}
+    return {"count": notifications_service.unread_count(db, user.id), "messages": chat.unread_count(db, user)}
 
 
 @router.post("/notifications/{notification_id}/open")
@@ -172,7 +236,7 @@ def manifest():
         {
             "name": settings.app_name,
             "short_name": settings.app_name,
-            "description": "پیدا کردن هم‌بازی و رزرو پارتنر تنیس، تنیس ساحلی و پدل",
+            "description": "هم‌بازی، پارتنر تمرینی و مربی تنیس، تنیس ساحلی، پدل و پیکل‌بال",
             "lang": "fa", "dir": "rtl", "start_url": "/", "display": "standalone",
             "background_color": "#f3f6ec", "theme_color": "#17382a",
             "icons": [
@@ -182,6 +246,7 @@ def manifest():
             "shortcuts": [
                 {"name": "رزروهای من", "url": "/bookings"},
                 {"name": "پیدا کردن هم‌بازی", "url": "/doubles"},
+                {"name": "پیام‌ها", "url": "/messages"},
             ],
         },
         media_type="application/manifest+json",

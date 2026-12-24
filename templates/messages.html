@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}پیام‌ها — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+<h1 style="margin-block-end:16px">پیام‌ها</h1>
+{% if items %}<div class="items">{% for i in items %}<a href="/messages/{{ i.conv.id }}#last" class="item {{ 'item-new' if i.unread }}"><span class="avatar" aria-hidden="true">{{ i.other.display_name[0] }}</span><span class="grow"><span class="between"><b>{{ i.other.display_name }}</b><span class="small muted nowrap">{{ i.conv.last_at|tehran|shamsi_date(false) }}</span></span><span class="small muted clip">{% if i.last %}{% if i.last.sender_id == user.id %}شما: {% endif %}{{ i.last.body|fa }}{% endif %}</span></span>{% if i.unread %}<span class="tag tag-dark">{{ i.unread|fa }}<span class="sr"> پیام خوانده‌نشده</span></span>{% endif %}</a>{% endfor %}</div>
+{% else %}<div class="empty"><h2>هنوز گفت‌وگویی ندارید</h2><p>برای رزرو کلاس از صفحه هر مربی به او پیام بدهید؛ پاسخش اینجا می‌آید.</p><a href="/coaches" class="btn">دیدن مربیان</a></div>{% endif %}
+{% endblock %}

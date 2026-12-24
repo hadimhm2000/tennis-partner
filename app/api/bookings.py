@@ -24,7 +24,7 @@ def create_booking(payload: BookingCreateIn, db: Session = DbSession, user: User
     if partner is None:
         raise DomainError("پارتنر پیدا نشد", 404)
     start_utc = _to_utc(payload.start)
-    booking = booking_service.create_booking(db, user, partner, start_utc, payload.friendly, payload.match_type)
+    booking = booking_service.create_booking(db, user, partner, start_utc, payload.friendly, payload.match_type, payload.sport)
     return booking
 
 

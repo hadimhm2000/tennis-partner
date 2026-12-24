@@ -11,12 +11,12 @@ from datetime import date as date_type
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import DoubleMatch, DoubleMatchPlayer, User
+from app.models import SPORTS, DoubleMatch, DoubleMatchPlayer, User
 from app.services import notifications
 from app.services.errors import DomainError
 from app.utils.tz import fa_hour, format_shamsi_date, tehran_now
 
-DMATCH_SPORTS = ("tennis", "beach_tennis", "paddle")
+DMATCH_SPORTS = SPORTS
 
 
 def create_match(
@@ -36,7 +36,7 @@ def create_match(
     بازی تکی همیشه یک هم‌بازی لازم دارد (دو نفر)؛ دوبل ۱ تا ۳ نفر دیگر.
     """
     if sport not in DMATCH_SPORTS:
-        raise DomainError("رشته نامعتبر است (تنیس، تنیس ساحلی یا پدل)")
+        raise DomainError("رشته نامعتبر است (تنیس، تنیس ساحلی، پدل یا پیکل‌بال)")
     if level not in ("beginner", "intermediate", "advanced", "pro"):
         raise DomainError("سطح نامعتبر است")
     if match_type not in ("singles", "doubles"):

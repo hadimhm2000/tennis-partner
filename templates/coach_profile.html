@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}صفحه مربی — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{{ ui.back('/coach', 'میز کار مربی') }}
+<h1>{{ 'ویرایش صفحه مربی' if coach else 'ساختن صفحه مربی' }}</h1>
+<form method="post" action="/ui/coach/profile" class="card stack" style="gap:24px;margin-block-start:14px" novalidate>
+  <fieldset class="f"><legend>چه رشته‌هایی آموزش می‌دهید؟</legend><div class="opts opts-even">{% for k, l in fa_sport.items() %}{{ ui.check('sports', k, l, k in form.sports) }}{% endfor %}</div>{{ ui.err(errors, 'sports') }}</fieldset>
+  <fieldset class="f"><legend>چه کلاس‌هایی دارید؟</legend><div class="opts opts-even">{% for k, s in [('private', 'یک نفر'), ('semi', 'دو نفر'), ('group', 'سه نفر و بیشتر')] %}{{ ui.check('formats', k, fa_class_format.get(k), k in form.formats, s) }}{% endfor %}</div>{{ ui.err(errors, 'formats') }}</fieldset>
+  <fieldset class="f price-mode"><legend>قیمت هر جلسه</legend>
+    <div class="opts opts-even">{{ ui.opt('price_mode', 'fixed', 'قیمت مشخص', checked=form.price_mode == 'fixed', small='در صفحه شما نشان داده می‌شود') }}{{ ui.opt('price_mode', 'negotiable', 'توافقی', checked=form.price_mode == 'negotiable', small='قیمت نشان داده نمی‌شود') }}</div>{{ ui.err(errors, 'price_mode') }}
+    <div class="f price-fixed" style="margin-block-start:8px"><label for="session_price">مبلغ هر جلسه</label><div class="unit"><input class="in" id="session_price" name="session_price" inputmode="numeric" data-money value="{{ form.session_price or '' }}" {{ ui.bad(errors, 'session_price') }}><span>تومان</span></div>{{ ui.err(errors, 'session_price') }}</div></fieldset>
+  <div class="two">
+    <div class="f"><label for="location">شهر و محل تمرین</label><input class="in" id="location" name="location" maxlength="160" value="{{ form.location }}" placeholder="یزد، مجموعه تنیس فرهنگیان" {{ ui.bad(errors, 'location') }}>{{ ui.err(errors, 'location') }}</div>
+    <div class="f"><label for="years_experience">سال‌های سابقه مربیگری</label><input class="in" id="years_experience" name="years_experience" inputmode="numeric" value="{{ form.years_experience|fa }}" {{ ui.bad(errors, 'years_experience') }}>{{ ui.err(errors, 'years_experience') }}</div>
+  </div>
+  <div class="f"><label for="bio">معرفی (اختیاری)</label><textarea class="in" id="bio" name="bio" maxlength="2000" placeholder="روش تمرین، گروه سنی شاگردها، وسایلی که می‌آورید">{{ form.bio }}</textarea>{{ ui.err(errors, 'bio') }}</div>
+  {% if coach %}<label class="switch"><input type="checkbox" role="switch" name="is_listed" value="true" {% if form.is_listed %}checked{% endif %}><span>در فهرست مربیان دیده شوم<span class="hint" style="display:block">با خاموش کردن، میز کارتان می‌ماند ولی بازیکن تازه نمی‌تواند پیام بدهد.</span></span></label>{% endif %}
+  <button class="btn btn-w">{{ 'ذخیره' if coach else 'ساختن صفحه و شروع ' ~ trial_days|fa ~ ' روز رایگان' }}</button>
+</form>
+<a href="/me/credentials" class="card row" style="margin-block-start:16px"><span class="medal">{{ ui.icon('medal', 24) }}</span><span class="grow"><b>مدرک مربیگری، داوری و افتخارات</b><span class="small muted" style="display:block">در صفحه مربی شما نشان داده می‌شود</span></span><span class="muted">{{ ui.icon('next', 18) }}</span></a>
+{% endblock %}

@@ -54,6 +54,12 @@ class Settings(BaseSettings):
     min_withdraw: int = 100_000          # حداقل برداشت (تومان)
     max_days_ahead: int = 14             # افق رزرو/نمایش زمان‌های آزاد
 
+    # اشتراک مربیان (تومان)
+    coach_trial_days: int = 30
+    coach_monthly_price: int = 1_000_000
+    coach_yearly_price: int = 10_000_000
+    coach_daily_sms_limit: int = 100     # بیشترین پیامک کلاس در روز برای هر مربی
+
     # زیرساخت
     use_celery: bool = False
     redis_url: str = "redis://redis:6379/0"

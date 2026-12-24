@@ -45,7 +45,7 @@ def constant_time_eq(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode(), b.encode())
 
 
-def create_access_token(user_id: int, role: str) -> str:
+def create_access_token(user_id: int, role: str, version: int = 0, via: str = "otp") -> str:
     settings = get_settings()
     now = datetime.now(timezone.utc)
     payload = {
@@ -54,6 +54,8 @@ def create_access_token(user_id: int, role: str) -> str:
         "iat": now,
         "exp": now + timedelta(days=settings.jwt_expire_days),
         "type": "access",
+        "ver": version,  # با User.session_version مقایسه می‌شود؛ تغییر رمز نشست‌های قبلی را می‌بندد
+        "via": via,      # otp | password؛ ورود تازه با کد اجازه تعیین رمز نو بدون رمز قبلی می‌دهد
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 

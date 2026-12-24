@@ -5,7 +5,7 @@
 <div class="card" style="max-width:440px;margin-inline:auto;padding:28px">
 {% if step == 1 %}
   <h1>ورود یا ثبت‌نام</h1>
-  <p class="muted" style="margin-block:4px 22px">شماره موبایل را وارد کنید تا کد ورود پیامک شود. رمز لازم نیست.</p>
+  <p class="muted" style="margin-block:4px 22px">شماره موبایل را وارد کنید تا کد ورود پیامک شود. بار اول یک رمز هم تعیین می‌کنید.</p>
   <form method="post" action="/login/step1" class="stack">
     <input type="hidden" name="next" value="{{ next }}">
     <div class="f"><label for="mobile">شماره موبایل</label>
@@ -13,6 +13,20 @@
       {{ ui.err(errors, 'mobile') }}</div>
     <button class="btn btn-w">فرستادن کد</button>
   </form>
+  <a href="/login/password?next={{ next|urlencode }}" class="btn btn-line btn-w" style="margin-block-start:12px" data-carry-mobile>ورود با رمز عبور</a>
+{% elif step == 3 %}
+  <h1>ورود با رمز عبور</h1>
+  <form method="post" action="/login/password" class="stack" style="margin-block-start:18px">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="f"><label for="mobile">شماره موبایل</label>
+      <input class="in ltr" id="mobile" name="mobile" type="tel" inputmode="tel" autocomplete="username" placeholder="۰۹۱۲۳۴۵۶۷۸۹" value="{{ mobile }}" required {% if not mobile %}autofocus{% endif %}></div>
+    <div class="f"><label for="password">رمز عبور</label>
+      <div class="reveal"><input class="in ltr" id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required {% if mobile %}autofocus{% endif %} {{ ui.bad(errors, 'password') }}><button type="button" data-reveal="password" hidden>نمایش</button></div>
+      {{ ui.err(errors, 'password') }}</div>
+    <button class="btn btn-w">ورود</button>
+  </form>
+  <a href="/login?next={{ next|urlencode }}" class="btn btn-quiet btn-w" style="margin-block-start:6px">ورود با کد پیامکی</a>
+  <p class="hint" style="margin-block-start:6px">رمز را فراموش کرده‌اید؟ <a href="/login?next=/password">با کد پیامکی وارد شوید</a> و همان لحظه رمز تازه بگذارید.</p>
 {% else %}
   <h1>کد پیامک‌شده را وارد کنید</h1>
   <p class="muted" style="margin-block:4px 22px">کد ۶ رقمی به <b class="nowrap" dir="ltr">{{ mobile|fa }}</b> فرستاده شد. <a href="/login?next={{ next|urlencode }}">تغییر شماره</a></p>

@@ -10,6 +10,11 @@
 {%- elif name == 'bell' %}<path d="M18 9a6 6 0 0 0-12 0c0 6-2.500 8-2.500 8h17S18 15 18 9M13.800 20.500a2 2 0 0 1-3.600 0"/>
 {%- elif name == 'next' %}<path d="m15 5-7 7 7 7"/>
 {%- elif name == 'back' %}<path d="m9 5 7 7-7 7"/>
+{%- elif name == 'chat' %}<path d="M4 5.500h16v11H11l-4.500 4v-4H4zM8 9.500h8M8 12.800h5"/>
+{%- elif name == 'whistle' %}<circle cx="9" cy="14" r="5.500"/><path d="M11 8.900 21 7v4l-6.600 1.600M9 14h.01M13 4V2.500M16.500 4.500l1-1.500"/>
+{%- elif name == 'medal' %}<circle cx="12" cy="15" r="5.500"/><path d="M8.500 10.500 5.500 3h4l2.500 6M15.500 10.500l3-7.500h-4L12 9M10.500 15l1.200 1.200 2-2.400"/>
+{%- elif name == 'plus' %}<path d="M12 5v14M5 12h14"/>
+{%- elif name == 'calendar' %}<rect x="4" y="5.500" width="16" height="15" rx="2"/><path d="M4 10.500h16M8.500 3v4M15.500 3v4"/>
 {%- elif name == 'filter' %}<path d="M3 6h18M6.500 12h11M10 18h4"/>
 {%- endif %}</svg>
 {%- endmacro %}
@@ -22,6 +27,7 @@
 <div class="court" data-sport="{{ sport }}">
 <svg viewBox="0 0 160 80" role="img" aria-label="{{ fa_sport.get(sport, sport) }}، {{ 'تکی' if total == 2 else 'دوبل' }}: {{ (total - empty)|fa }} بازیکن از {{ total|fa }}{% if empty %}، {{ empty|fa }} جای خالی{% endif %}">
 {% if sport == 'paddle' %}<rect class="wall" x="7" y="7" width="146" height="66"/><path class="ln" d="M36 9v62M124 9v62M36 40h88"/>
+{% elif sport == 'pickleball' %}<rect class="ln" x="8" y="8" width="144" height="64"/><path class="ln" d="M57 8v64M103 8v64M8 40h49M103 40h49"/><path class="kitchen" d="M57 8h46v64H57z"/>
 {% elif sport == 'beach_tennis' %}<rect class="ln" x="10" y="10" width="140" height="60"/>
 {% else %}<rect class="ln" x="8" y="8" width="144" height="64"/><path class="ln" d="M8 16h144M8 64h144M46 16v48M114 16v48M46 40h68"/>{% endif %}
 <path class="net" d="M80 3v74"/>
@@ -70,3 +76,49 @@
 {%- endmacro %}
 
 {% macro back(href, label) -%}<a href="{{ href }}" class="back">{{ icon('back', 18) }}{{ label }}</a>{%- endmacro %}
+
+{# توپ تنیس دکمه وسط نوار پایین #}
+{% macro ball() -%}
+<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#c4e456"/><path d="M9.500 11.500c12 9 12 32 0 41M54.500 11.500c-12 9-12 32 0 41" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path class="cross" d="M32 23v18M23 32h18" fill="none" stroke="#13241b" stroke-width="3.600" stroke-linecap="round"/></svg>
+{%- endmacro %}
+
+{# چهار کار اصلی سایت؛ در برگه پایین موبایل، صفحه /find و خانه #}
+{% macro find_options() -%}
+<ul class="find">
+  <li><a href="/doubles" class="find-a" data-sport="tennis">{{ icon('court', 28) }}<span><b>هم‌بازی رایگان</b><small>به بازی دیگران بپیوندید</small></span></a></li>
+  <li><a href="/partners" class="find-a" data-sport="paddle">{{ icon('racket', 28) }}<span><b>پارتنر تمرینی</b><small>یک ساعت بازی رزرو کنید</small></span></a></li>
+  <li><a href="/coaches" class="find-a" data-sport="pickleball">{{ icon('whistle', 28) }}<span><b>مربی</b><small>برای کلاس پیام بدهید</small></span></a></li>
+  <li><a href="/doubles/new" class="find-a" data-sport="beach_tennis">{{ icon('plus', 28) }}<span><b>ساختن بازی</b><small>لینک دعوت بسازید</small></span></a></li>
+</ul>
+{%- endmacro %}
+
+{# افتخارات و مدارک در صفحه عمومی پارتنر و مربی #}
+{% macro credentials(items) -%}
+{% if items %}
+<section class="section"><h2>افتخارات و مدارک</h2>
+  <ul class="items" style="margin-block-start:14px">{% for c in items %}<li class="item"><span class="medal">{{ icon('medal', 24) }}</span><span class="grow"><b>{{ c.title|fa }}</b><span class="small muted" style="display:block">{{ fa_credential.get(c.kind) }}{% if c.issuer %}، {{ c.issuer|fa }}{% endif %}{% if c.year %}، {{ c.year|fa }}{% endif %}</span></span>{% if c.verified_at %}<span class="tag tag-good">تأیید سایت</span>{% endif %}</li>{% endfor %}</ul>
+  <p class="hint" style="margin-block-start:8px">این موارد را خود فرد اعلام کرده است. نشان «تأیید سایت» یعنی اصل مدرک را دیده‌ایم.</p>
+</section>
+{% endif %}
+{%- endmacro %}
+
+{% macro coach_card(c, r) -%}
+<a href="/coaches/{{ c.id }}" class="card partner">
+  <span class="avatar" aria-hidden="true">{{ c.user.display_name[0] }}</span>
+  <span class="grow"><b>{{ c.user.display_name }}</b><span class="small" style="display:block">{{ stars(r[0], r[1]) }}</span></span>
+  <span class="price">{% if c.session_price %}<b class="num">{{ c.session_price|toman }}</b><span class="muted small" style="display:block">هر جلسه</span>{% else %}<b>قیمت توافقی</b>{% endif %}</span>
+  <span class="row-wrap">{% for s in c.sports %}{{ sport_tag(s) }}{% endfor %}{% for f in c.formats %}<span class="tag">{{ fa_class_format.get(f) }}</span>{% endfor %}{% if c.user.credentials %}<span class="tag tag-good">{{ c.user.credentials|length|fa }} افتخار و مدرک</span>{% endif %}</span>
+  <span class="muted small" style="grid-column:1/-1">{{ c.location|fa }}{% if c.years_experience %}، {{ c.years_experience|fa }} سال سابقه{% endif %}</span>
+</a>
+{%- endmacro %}
+
+{% macro check(name, value, label, checked=false, small='') -%}
+<label class="opt"><input type="checkbox" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}><span>{{ label }}{% if small %}<small>{{ small }}</small>{% endif %}</span></label>
+{%- endmacro %}
+
+{# روز، ساعت، دقیقه و مدت کلاس — مشترک بین ثبت و جابه‌جایی #}
+{% macro class_time(form, errors, days, durations) -%}
+<div class="f full"><label for="date">روز</label><select class="in" id="date" name="date" {{ bad(errors, 'date') }}>{% for d in days %}<option value="{{ d.isoformat() }}" {% if form.date == d.isoformat() %}selected{% endif %}>{{ d|shamsi_date }}{% set rel = (d|shamsi_parts).relative %}{% if rel in ('امروز', 'فردا') %} ({{ rel }}){% endif %}</option>{% endfor %}</select>{{ err(errors, 'date') }}</div>
+<div class="f"><span class="label" id="lbl-time">ساعت شروع</span><div class="row" role="group" aria-labelledby="lbl-time" dir="ltr" style="gap:8px"><select class="in" dir="rtl" name="hour" aria-label="ساعت">{% for h in range(5, 24) %}<option value="{{ h }}" {% if form.hour == h|string %}selected{% endif %}>{{ h|fa }}</option>{% endfor %}</select><b>:</b><select class="in" dir="rtl" name="minute" aria-label="دقیقه">{% for m in [0, 15, 30, 45] %}<option value="{{ m }}" {% if form.minute == m|string %}selected{% endif %}>{{ '%02d'|format(m)|fa }}</option>{% endfor %}</select></div>{{ err(errors, 'hour') }}</div>
+<div class="f"><label for="minutes">مدت</label><select class="in" id="minutes" name="minutes">{% for m in durations %}<option value="{{ m }}" {% if form.minutes == m|string %}selected{% endif %}>{{ m|duration }}</option>{% endfor %}</select>{{ err(errors, 'minutes') }}</div>
+{%- endmacro %}

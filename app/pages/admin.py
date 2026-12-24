@@ -4,10 +4,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.db import DbSession, Session
-from app.models import Booking, DoubleMatch, PartnerProfile, Payment, SmsLog, User, WithdrawalRequest
+from app.models import Booking, CoachProfile, Credential, DoubleMatch, LedgerEntry, PartnerProfile, Payment, SmsLog, User, WithdrawalRequest, utcnow
 from app.pages.common import AdminUser, page_router
 from app.services import maintenance
 from app.services import wallet as wallet_service
+from app.services.errors import DomainError
 from app.ui import redirect, render
 from app.utils.format import fa_digits
 
@@ -30,11 +31,20 @@ def admin_page(request: Request, db: Session = DbSession, user: User = AdminUser
         stats={
             "users": count(User), "partners": count(PartnerProfile), "bookings": count(Booking),
             "matches": count(DoubleMatch, DoubleMatch.status == "open"),
+            "coaches": count(CoachProfile, CoachProfile.active_until > utcnow()),
             "stuck_payments": count(Payment, Payment.status == "pending"),
             "failed_sms": count(SmsLog, SmsLog.status == "failed"),
         },
         totals=wallet_service.system_totals(db), withdrawals=withdrawals,
         statuses=dict(db.execute(select(Booking.status, func.count(Booking.id)).group_by(Booking.status)).all()),
+        subscription_income=db.scalar(
+            select(func.coalesce(func.sum(LedgerEntry.amount), 0))
+            .where(LedgerEntry.entry_type == "subscription", LedgerEntry.amount > 0)
+        ),
+        credentials=list(db.scalars(
+            select(Credential).options(selectinload(Credential.user))
+            .order_by(Credential.verified_at.isnot(None), Credential.id.desc()).limit(40)
+        )),
         sms=list(db.scalars(select(SmsLog).order_by(SmsLog.id.desc()).limit(30))),
     )
 
@@ -49,6 +59,16 @@ def settle(wid: int, db: Session = DbSession, user: User = AdminUser, note: str 
 def reject(wid: int, db: Session = DbSession, user: User = AdminUser, note: str = Form("")):
     wallet_service.reject_withdrawal(db, wallet_service.lock_withdrawal(db, wid), note.strip()[:255])
     return redirect("/admin", ok="برداشت رد شد و مبلغ به کیف پول کاربر برگشت.")
+
+
+@router.post("/ui/admin/credentials/{credential_id}/verify")
+def verify_credential(credential_id: int, db: Session = DbSession, user: User = AdminUser):
+    """مدیر پس از دیدن اصل مدرک آن را تأیید می‌کند؛ کلیک دوباره تأیید را برمی‌دارد."""
+    row = db.get(Credential, credential_id)
+    if row is None:
+        raise DomainError("این مورد پیدا نشد", 404)
+    row.verified_at = None if row.verified_at else utcnow()
+    return redirect("/admin#credentials", ok="تأیید شد." if row.verified_at else "تأیید برداشته شد.")
 
 
 @router.post("/ui/admin/maintenance")
