@@ -1,8 +1,8 @@
 # راه‌های میان‌بر توسعه
-.PHONY: install dev test migrate upgrade revision shell backup clean
+.PHONY: install dev test test-pg migrate upgrade revision shell backup clean
 
 install:            ## نصب وابستگی‌ها
-	pip install -r requirements.txt
+	pip install -r requirements-dev.txt -c constraints.txt
 
 dev:                ## اجرای سرور توسعه (SQLite)
 	python -m uvicorn app.main:app --reload
@@ -13,8 +13,11 @@ upgrade:            ## اعمال مایگریشن‌ها
 revision:           ## ساخت مایگریشن جدید از تغییر مدل‌ها
 	python -m alembic revision --autogenerate -m "$(m)"
 
-test:               ## اجرای همه تست‌ها (۶۳ تست — قوانین مالی بخش ۴ و ۸)
+test:               ## اجرای همه تست‌ها (روی SQLite)
 	python -m pytest tests/ -v
+
+test-pg:            ## همه تست‌ها با هم‌زمانی — TEST_DATABASE_URL لازم است
+	test -n "$$TEST_DATABASE_URL" && python -m pytest tests/ -v
 
 backup:             ## پشتیبان‌گیری دستی (در تولید)
 	bash scripts/backup.sh

@@ -1,0 +1,6 @@
+{# از کجا پرداخت می‌شود — مشترک بین رزرو و بسته #}
+{% macro source(total, balance, gateway) -%}
+{% if total == 0 %}<p class="small muted">این بازی رایگان است و پرداختی ندارد.</p>
+{% elif not gateway %}<p class="small muted">از کیف پول کم می‌شود. موجودی بعد از پرداخت: {{ (balance - total)|toman }}</p>
+{% else %}<p class="small muted">موجودی کیف پول {{ balance|toman }} است. برای {{ gateway|toman }} به درگاه بانک می‌روید{% if gateway > total - balance %} (کمترین مبلغ درگاه؛ مابقی در کیف پولتان می‌ماند){% endif %} و پس از پرداخت، کار خودکار تمام می‌شود.</p>{% endif %}
+{%- endmacro %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% import "_pay.html" as pay %}
+{% block title %}بسته {{ sessions|fa }} جلسه‌ای — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{{ ui.back('/partners/' ~ partner.id, partner.user.display_name) }}
+<h1>بسته {{ sessions|fa }} جلسه‌ای</h1>
+<form method="post" action="/ui/packages/buy" class="ticket" style="margin-block-start:14px">
+  <input type="hidden" name="partner_id" value="{{ partner.id }}"><input type="hidden" name="expected_total" value="{{ total }}">
+  <div class="ticket-top" data-sport="{{ partner.sport }}"><div class="num">{{ sessions|fa }} ساعت با {{ partner.user.display_name }}</div><p>هر ساعت {{ session|toman }} به‌جای {{ partner.hourly_price|toman }}</p></div>
+  <div class="ticket-body stack">
+    <dl class="bill"><div><dt>{{ sessions|fa }} جلسه</dt><dd>{{ (partner.hourly_price * sessions)|toman }}</dd></div>
+      <div><dt>تخفیف بسته</dt><dd class="pos">{{ (partner.hourly_price * sessions - total)|toman }} کمتر</dd></div>
+      <div class="total"><dt>جمع پرداخت</dt><dd>{{ total|toman }}</dd></div></dl>
+    {{ pay.source(total, wallet.balance, gateway) }}
+  </div>
+  <div class="ticket-body stack">
+    <ul class="small" style="list-style:disc;padding-inline-start:18px"><li>هر جلسه هنگام رزرو از بسته کم می‌شود و کارمزد ۷٫۵٪ آن جلسه جدا پرداخت می‌شود.</li><li>بسته فقط برای همین پارتنر است و تاریخ انقضا ندارد.</li><li>بازگشت وجه جلسه‌های استفاده‌نشده از داخل سایت ممکن نیست.</li></ul>
+    <button class="btn btn-w">{% if gateway %}پرداخت {{ gateway|toman }} و خرید بسته{% else %}پرداخت {{ total|toman }} و خرید بسته{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

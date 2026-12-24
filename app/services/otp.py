@@ -8,18 +8,18 @@
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import OtpRequest, User
-from app.security import constant_time_eq, hash_otp, normalize_mobile
+from app.security import constant_time_eq, hash_otp, latin_digits, normalize_mobile
 from app.services import notifications, wallet as wallet_service
 from app.services.errors import DomainError
 from app.utils.tz import utcnow
 
 
-def request_otp(db: Session, raw_mobile: str) -> dict:
+def request_otp(db: Session, raw_mobile: str, ip: str | None = None) -> dict:
     """ثبت درخواست کد برای یک شماره؛ خروجی برای پاسخ API (کد توسعه فقط در DEV_MODE)."""
     settings = get_settings()
     mobile = normalize_mobile(raw_mobile)
@@ -37,6 +37,16 @@ def request_otp(db: Session, raw_mobile: str) -> dict:
     if len(recent) >= settings.otp_hourly_limit:
         raise DomainError("تعداد درخواست کد بیش از حد مجاز است؛ یک ساعت دیگر تلاش کنید", 429)
 
+    # یک دستگاه نباید بتواند به شماره‌های مختلف پیامک انبوه بفرستد
+    if ip:
+        from_ip = db.scalar(
+            select(func.count(OtpRequest.id)).where(
+                OtpRequest.ip == ip, OtpRequest.created_at >= now - timedelta(hours=1)
+            )
+        ) or 0
+        if from_ip >= settings.otp_ip_hourly_limit:
+            raise DomainError("از این شبکه درخواست زیادی ثبت شده؛ یک ساعت دیگر تلاش کنید", 429)
+
     last = recent[0] if recent else None
     if last and not last.consumed:
         elapsed = (now - last.created_at).total_seconds()
@@ -47,6 +57,7 @@ def request_otp(db: Session, raw_mobile: str) -> dict:
     code = "".join(secrets.choice("0123456789") for _ in range(settings.otp_length))
     otp = OtpRequest(
         mobile=mobile,
+        ip=ip,
         code_hash=hash_otp(code),
         expires_at=now + timedelta(minutes=settings.otp_ttl_minutes),
     )
@@ -56,6 +67,7 @@ def request_otp(db: Session, raw_mobile: str) -> dict:
         db,
         mobile,
         f"کد ورود شما به {settings.app_name}: {code}\nاعتبار کد: {settings.otp_ttl_minutes} دقیقه",
+        log_body=f"کد ورود به {settings.app_name}: {'•' * settings.otp_length}",  # کد خام هرگز ذخیره نمی‌شود
     )
     result = {"mobile": mobile, "sms_status": sms.status, "expires_in_minutes": settings.otp_ttl_minutes}
     if settings.dev_mode:
@@ -75,6 +87,7 @@ def verify_otp(db: Session, raw_mobile: str, code: str) -> User:
         .where(OtpRequest.mobile == mobile, OtpRequest.consumed.is_(False))
         .order_by(OtpRequest.created_at.desc())
         .limit(1)
+        .with_for_update()
     ).first()
 
     if otp is None:
@@ -88,7 +101,7 @@ def verify_otp(db: Session, raw_mobile: str, code: str) -> User:
         db.commit()  # داده غیرمالی؛ ذخیره شمارنده الزامی است
         raise DomainError("تعداد تلاش بیش از حد مجاز؛ کد جدید بگیرید", 429)
 
-    if not constant_time_eq(otp.code_hash, hash_otp(str(code).strip())):
+    if not constant_time_eq(otp.code_hash, hash_otp(latin_digits(code))):
         db.commit()
         raise DomainError("کد واردشده درست نیست", 401)
 
@@ -120,6 +133,7 @@ def commit_pending_mobile(db: Session, user: User, code: str) -> None:
         .where(OtpRequest.mobile == mobile, OtpRequest.consumed.is_(False))
         .order_by(OtpRequest.created_at.desc())
         .limit(1)
+        .with_for_update()
     ).first()
     if otp is None or otp.expires_at < utcnow():
         raise DomainError("کد معتبری برای شماره جدید ثبت نشده؛ دوباره درخواست کنید")
@@ -127,7 +141,7 @@ def commit_pending_mobile(db: Session, user: User, code: str) -> None:
     if otp.attempts > settings.otp_max_attempts:
         db.commit()
         raise DomainError("تعداد تلاش بیش از حد مجاز؛ کد جدید بگیرید", 429)
-    if not constant_time_eq(otp.code_hash, hash_otp(str(code).strip())):
+    if not constant_time_eq(otp.code_hash, hash_otp(latin_digits(code))):
         db.commit()
         raise DomainError("کد واردشده درست نیست", 401)
     otp.consumed = True

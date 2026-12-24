@@ -1,0 +1,13 @@
+# لایه HTTPS — همراه فایل اصلی:
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+services:
+  nginx:
+    ports:
+      - "443:443"
+    volumes:
+      - ./nginx/https.conf:/etc/nginx/conf.d/default.conf:ro
+      - certs:/etc/letsencrypt:ro
+      - acme:/var/www/certbot:ro
+volumes:
+  certs:
+  acme:

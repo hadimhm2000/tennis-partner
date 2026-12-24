@@ -1,68 +1,127 @@
-"""نقطه ورود برنامه — FastAPI + روترها + مدیریت خطای دامنه (بخش ۵ سند).
+"""نقطه ورود برنامه — FastAPI + روترها + مدیریت خطا (بخش ۵ سند).
 
 اجرا (توسعه):  uvicorn app.main:app --reload
 اجرا (تولید):  gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker
 """
+import logging
+import mimetypes
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
 
-from app.api import admin, auth, bookings, doubles, me, packages as packages_api, pages, partners, wallet
+from app import pages
+from app.api import admin, auth, bookings, doubles, me, packages as packages_api, partners, wallet
 from app.config import get_settings
 from app.services.errors import DomainError
+from app.ui import back_path, redirect, render, wants_html
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
 
 app = FastAPI(
     title=settings.app_name,
     description=(
-        "بازارچه رزرو پارتنر تمرینی تنیس و تنیس ساحلی — نسخه واقعی بر اساس سند پلن. "
+        "بازارچه رزرو پارتنر تمرینی تنیس، تنیس ساحلی و پدل. "
         "همه مبلغ‌ها عدد صحیح تومان؛ همه تغییرات مالی داخل یک تراکنش."
     ),
-    version="1.0.0",
-    docs_url="/docs",
+    version="2.0.0",
+    docs_url=None if settings.is_production else "/docs",
+    redoc_url=None,
+    openapi_url=None if settings.is_production else "/openapi.json",
 )
+
+
+# ---------------------------------------------------------------- خطاها
+# خطا هیچ‌وقت JSON خام به کاربر مرورگر نشان نمی‌دهد: فرم به صفحه خودش برمی‌گردد و
+# بازدید مستقیم صفحه خطای فارسی می‌گیرد. تراکنش پیش از رسیدن به اینجا rollback شده است.
+
+def _error_page(request: Request, status: int, title: str, message: str):
+    return render(request, "error.html", status_code=status, code=status, title=title, message=message)
 
 
 @app.exception_handler(DomainError)
 async def domain_error_handler(request: Request, exc: DomainError):
-    """خطاهای قواعد کسب‌وکار: JSON برای کلاینت API، ریدایرکت مناسب برای مرورگر."""
-    from urllib.parse import quote
-
-    from app.ui import wants_html
-
-    if wants_html(request):
-        if exc.status_code == 401:
-            return RedirectResponse(
-                f"/login?err={quote(exc.message)}&next={quote(request.url.path)}",
-                status_code=303,
-            )
-        return RedirectResponse(f"/?err={quote(exc.message)}", status_code=303)
-    return JSONResponse({"detail": exc.message}, status_code=exc.status_code)
+    if not wants_html(request):
+        return JSONResponse({"detail": exc.message}, status_code=exc.status_code)
+    if exc.status_code == 401:
+        target = back_path(request) if request.method == "POST" else request.url.path
+        if request.method == "GET" and request.url.query:
+            target += f"?{request.url.query}"
+        return redirect(f"/login?next={quote(target)}", warn="برای ادامه وارد شوید.")
+    if request.method == "POST":
+        return redirect(back_path(request), err=exc.message)
+    title = {403: "اجازه دیدن این صفحه را ندارید", 404: "پیدا نشد"}.get(exc.status_code, "این کار انجام نشد")
+    return _error_page(request, exc.status_code, title, exc.message)
 
 
-# روترهای JSON (بخش ۵)
-app.include_router(auth.router)
-app.include_router(me.router)
-app.include_router(partners.router)
-app.include_router(bookings.router)
-app.include_router(wallet.router)
-app.include_router(packages_api.router)
-app.include_router(admin.router)
-app.include_router(doubles.router)
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    if not wants_html(request):
+        return await request_validation_exception_handler(request, exc)
+    if request.method == "POST":
+        return redirect(back_path(request), err="بعضی از اطلاعات فرم کامل یا درست نیست. دوباره بررسی و ارسال کنید.")
+    return _error_page(request, 404, "این صفحه پیدا نشد", "نشانی کامل نیست یا عوض شده است.")
 
-# صفحات مرورگری
-app.include_router(pages.router)
 
+@app.exception_handler(HTTPException)
+async def http_error_handler(request: Request, exc: HTTPException):
+    if not wants_html(request):
+        return await http_exception_handler(request, exc)
+    if exc.status_code == 404:
+        return _error_page(request, 404, "این صفحه پیدا نشد", "نشانی عوض شده یا صفحه دیگر وجود ندارد.")
+    return _error_page(request, exc.status_code, "این کار انجام نشد", "دوباره تلاش کنید.")
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, exc: Exception):
+    logger.exception("unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+    if not wants_html(request):
+        return JSONResponse({"detail": "خطای داخلی سرور"}, status_code=500)
+    return _error_page(request, 500, "مشکلی پیش آمد", "تغییری ذخیره نشد. چند لحظه دیگر دوباره تلاش کنید.")
+
+
+# ---------------------------------------------------------------- مسیرها
+# صفحه‌ها اول: مسیرهای مشترک (مثل /partners) فقط برای Accept: text/html از اینجا پاسخ می‌گیرند
+for page_router in pages.routers:
+    app.include_router(page_router)
+
+for api_router in (auth, me, partners, bookings, wallet, packages_api, admin, doubles):
+    app.include_router(api_router.router)
+
+# ویندوز نوع فایل را از رجیستری می‌خواند و گاهی .js را text/plain می‌داند؛ با nosniff اسکریپت اجرا نمی‌شود
+for _ext, _type in {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}.items():
+    mimetypes.add_type(_type, _ext)
 app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent.parent / "static")), name="static")
+
+
+# ---------------------------------------------------------------- میان‌افزارها
 
 # مسیرهایی که نباید به قوانین ریدایرکت شوند
 _RULES_EXEMPT = (
-    "/rules", "/login", "/logout", "/static", "/health", "/docs", "/openapi.json",
-    "/notifications/unread-count", "/wallet/mock-pay", "/wallet/callback", "/favicon.ico",
+    "/rules", "/login", "/logout", "/static", "/health", "/docs", "/openapi.json", "/offline",
+    "/notifications/unread-count", "/wallet/mock-pay", "/wallet/callback", "/favicon.ico", "/manifest", "/sw.js",
 )
+
+
+def _must_accept_rules(token: str) -> bool:
+    from app.db import SessionLocal
+    from app.models import User
+    from app.security import decode_access_token
+
+    try:
+        user_id = int(decode_access_token(token)["sub"])
+    except (DomainError, KeyError, ValueError):
+        return False  # توکن نامعتبر → خود صفحه به ورود هدایت می‌کند
+    with SessionLocal() as db:
+        user = db.get(User, user_id)
+        return user is not None and user.is_active and not user.accepted_rules_at
 
 
 @app.middleware("http")
@@ -74,27 +133,36 @@ async def rules_gate_middleware(request: Request, call_next):
     درخواست‌های API/JSON دست‌نخورده می‌مانند.
     """
     path = request.url.path
-    if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
-        token = request.cookies.get("token")
-        if token and not path.startswith(_RULES_EXEMPT):
-            from urllib.parse import quote
-
-            from app.db import SessionLocal
-            from app.models import User
-            from app.security import decode_access_token
-
-            try:
-                payload = decode_access_token(token)
-                db = SessionLocal()
-                try:
-                    user = db.get(User, int(payload["sub"]))
-                    if user is not None and user.is_active and not user.accepted_rules_at:
-                        return RedirectResponse(f"/rules?next={quote(path)}", status_code=303)
-                finally:
-                    db.close()
-            except Exception:
-                pass  # توکن نامعتبر → مسیرهای خودشان به ورود هدایت می‌کنند
+    token = request.cookies.get("token")
+    if request.method == "GET" and token and wants_html(request) and not path.startswith(_RULES_EXEMPT):
+        if await run_in_threadpool(_must_accept_rules, token):
+            target = path + (f"?{request.url.query}" if request.url.query else "")
+            return RedirectResponse(f"/rules?next={quote(target)}", status_code=303)
     return await call_next(request)
+
+
+# همه اسکریپت و استایل از خود سایت می‌آید. form-action باید درگاه را هم بپذیرد،
+# چون ارسال فرم شارژ به آنجا ریدایرکت می‌شود.
+_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+    "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; "
+    "form-action 'self' https://*.zarinpal.com"
+)
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    if request.url.path != "/docs":  # صفحه docs فقط در توسعه است و از CDN بارگذاری می‌شود
+        response.headers.setdefault("Content-Security-Policy", _CSP)
+    if request.url.path.startswith("/static/") and "v" in request.query_params:
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif "text/html" in response.headers.get("content-type", ""):
+        response.headers.setdefault("Cache-Control", "no-store" if request.cookies.get("token") else "no-cache")
+    return response
 
 
 @app.get("/health", tags=["ops"], summary="بررسی سلامت")

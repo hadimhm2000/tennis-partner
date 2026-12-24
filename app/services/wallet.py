@@ -68,11 +68,14 @@ def lock_rows(db: Session, model, ids: list[int]):
     """قفل ردیف‌ها به ترتیب id برای جلوگیری از بن‌بست (بخش ۴: همه جابه‌جایی داخل تراکنش).
 
     در PostgreSQL معادل SELECT ... FOR UPDATE است؛ SQLite آن را نادیده می‌گیرد.
+    populate_existing ضروری است: بدون آن SQLAlchemy مقدار قدیمیِ حافظه (موجودی پیش از قفل)
+    را نگه می‌دارد و دو درخواست هم‌زمان روی هم می‌نویسند.
     """
     ids = sorted({i for i in ids if i is not None})
     if not ids:
         return []
     stmt = select(model).where(model.id.in_(ids)).order_by(model.id).with_for_update()
+    stmt = stmt.execution_options(populate_existing=True)
     return list(db.scalars(stmt))
 
 
@@ -116,6 +119,7 @@ def wallet_entries(db: Session, wallet_id: int, limit: int = 100) -> list[Ledger
 def topup_credit(db: Session, user: User, amount: int, payment: Payment) -> LedgerEntry:
     """شارژ کیف پول پس از تأیید سمت سرور درگاه (§8: تأیید نهایی از طرف سرور درگاه)."""
     wallet = ensure_wallet(db, user)
+    lock_rows(db, Wallet, [wallet.id])
     return _entry(
         db, wallet, int(amount), "topup",
         description=f"شارژ کیف پول — کد پیگیری {payment.gateway_ref or payment.authority or payment.id}",
@@ -123,7 +127,11 @@ def topup_credit(db: Session, user: User, amount: int, payment: Payment) -> Ledg
 
 
 def request_withdrawal(db: Session, user: User, amount: int) -> WithdrawalRequest:
-    """ثبت درخواست برداشت — تسویه دستی/شبا توسط ادمین (بخش ۹ سند)."""
+    """ثبت درخواست برداشت — تسویه دستی/شبا توسط ادمین (بخش ۹ سند).
+
+    مبلغ همان لحظه از موجودی کنار گذاشته می‌شود تا پیش از تسویه خرج نشود؛
+    اگر ادمین رد کند کامل برمی‌گردد.
+    """
     from app.config import get_settings
 
     settings = get_settings()
@@ -133,6 +141,7 @@ def request_withdrawal(db: Session, user: User, amount: int) -> WithdrawalReques
     if not user.sheba:
         raise DomainError("برای برداشت، ابتدا شماره شبا خود را در پروفایل ثبت کنید")
     wallet = ensure_wallet(db, user)
+    lock_rows(db, Wallet, [wallet.id])
     if wallet.balance < amount:
         raise DomainError("موجودی کیف پول برای این برداشت کافی نیست")
     pending = db.scalars(
@@ -142,31 +151,47 @@ def request_withdrawal(db: Session, user: User, amount: int) -> WithdrawalReques
     ).first()
     if pending:
         raise DomainError("شما یک درخواست برداشت در انتظار تسویه دارید")
-    wr = WithdrawalRequest(user_id=user.id, amount=amount, sheba=user.sheba)
+    wr = WithdrawalRequest(user_id=user.id, amount=amount, sheba=user.sheba, held=True)
     db.add(wr)
     db.flush()
+    _entry(db, wallet, -amount, "withdrawal", description=f"درخواست برداشت به شبا {user.sheba}")
+    return wr
+
+
+def lock_withdrawal(db: Session, wid: int) -> WithdrawalRequest:
+    wr = db.get(WithdrawalRequest, wid, with_for_update=True, populate_existing=True)
+    if wr is None:
+        raise DomainError("درخواست برداشت پیدا نشد", 404)
     return wr
 
 
 def settle_withdrawal(db: Session, wr: WithdrawalRequest, note: str = "") -> WithdrawalRequest:
-    """تسویه برداشت توسط ادمین — تنها لحظه‌ای که رکورد «برداشت» در دفتر کل نوشته می‌شود."""
+    """تسویه برداشت توسط ادمین. مبلغ هنگام درخواست از کیف پول کسر شده است؛
+    فقط درخواست‌های قدیمی (held=False) همین‌جا کسر می‌شوند."""
     if wr.status != "pending":
         raise DomainError("این درخواست برداشت قبلاً تعیین وضعیت شده است")
-    user = db.get(User, wr.user_id)
-    wallet = ensure_wallet(db, user)
-    if wallet.balance < wr.amount:
-        raise DomainError("موجودی فعلی کاربر برای تسویه کافی نیست")
+    if not wr.held:
+        wallet = ensure_wallet(db, db.get(User, wr.user_id))
+        lock_rows(db, Wallet, [wallet.id])
+        if wallet.balance < wr.amount:
+            raise DomainError("موجودی فعلی کاربر برای تسویه کافی نیست")
+        _entry(db, wallet, -wr.amount, "withdrawal", description=f"برداشت به حساب بانکی (شبا {wr.sheba or '—'})")
+        wr.held = True
     wr.status = "settled"
     destination = note or wr.sheba or "تسویه دستی"
     wr.note = destination
     wr.settled_at = utcnow()
-    _entry(db, wallet, -wr.amount, "withdrawal", description=f"برداشت به حساب بانکی (شبا {wr.sheba or '—'}) — {destination}")
     return wr
 
 
 def reject_withdrawal(db: Session, wr: WithdrawalRequest, note: str = "") -> WithdrawalRequest:
     if wr.status != "pending":
         raise DomainError("این درخواست برداشت قبلاً تعیین وضعیت شده است")
+    if wr.held:
+        wallet = ensure_wallet(db, db.get(User, wr.user_id))
+        lock_rows(db, Wallet, [wallet.id])
+        _entry(db, wallet, wr.amount, "withdrawal", description="بازگشت مبلغ برداشت ردشده")
+        wr.held = False
     wr.status = "rejected"
     wr.note = note
     return wr
@@ -189,13 +214,14 @@ def hold_booking_funds(db: Session, booking: Booking) -> None:
 
     if booking.package_id:
         package = booking.package
+        if package is not None:
+            lock_rows(db, SessionPackage, [package.id])
         if package is None or package.sessions_remaining < 1:
             raise DomainError("بسته جلسات معتبر نیست")
         if requester_wallet.balance < commission:
             raise DomainError(
                 "موجودی کیف پول برای پرداخت کارمزد این جلسه کافی نیست؛ کیف پول را شارژ کنید"
             )
-        lock_rows(db, SessionPackage, [package.id])
         package.sessions_remaining -= 1
         _entry(
             db, requester_wallet, -commission, "reserve", booking=booking,
@@ -274,6 +300,35 @@ def payout_partner(db: Session, booking: Booking) -> None:
     )
 
 
+def cancellation_quote(booking: Booking, initiator: str) -> dict:
+    """نتیجه مالی لغو، پیش از انجام آن — تنها منبع محاسبه برای صفحه تأیید و خود لغو.
+
+    kind: free (دوستانه) | full (پیش از پذیرش) | early (بیش از ۲۴ ساعت) | late | admin
+    """
+    quote = {"kind": "free", "paid": 0, "refund": 0, "penalty": 0, "fee_lost": 0,
+             "initiator": initiator, "session_back": False}
+    if booking.is_friendly:
+        return quote
+    wallet_paid = booking.commission_payer + (0 if booking.package_id else booking.price)
+    quote["paid"] = wallet_paid
+    if booking.status == "pending":
+        quote.update(kind="full", refund=wallet_paid, session_back=bool(booking.package_id))
+        return quote
+    remaining = booking.price - booking.commission_partner
+    quote["fee_lost"] = booking.commission
+    if initiator == "admin":
+        quote.update(kind="admin", refund=remaining)
+        return quote
+    hours_left = (booking.start_at - utcnow()).total_seconds() / 3600
+    if hours_left >= money.CANCEL_FREE_HOURS:
+        quote.update(kind="early", refund=remaining)
+        return quote
+    penalty = money.penalty_amount(remaining)
+    refund = remaining + penalty if initiator == "partner" else remaining - penalty
+    quote.update(kind="late", refund=refund, penalty=penalty)
+    return quote
+
+
 def settle_cancellation(db: Session, booking: Booking, initiator: str) -> None:
     """لغو پس از پذیرش — دو شاخه اصلی بر اساس فاصله تا شروع بازی.
 
@@ -290,16 +345,21 @@ def settle_cancellation(db: Session, booking: Booking, initiator: str) -> None:
     partner_wallet = ensure_wallet(db, booking.partner.user)
     lock_rows(db, Wallet, [requester_wallet.id, partner_wallet.id])
 
-    hours_left = (booking.start_at - utcnow()).total_seconds() / 3600
-
-    if hours_left >= money.CANCEL_FREE_HOURS:
+    quote = cancellation_quote(booking, initiator)
+    if quote["kind"] == "admin":
+        _entry(
+            db, requester_wallet, remaining, "refund", booking=booking,
+            description="لغو توسط مدیر سایت — بازگشت باقی‌مانده بدون جریمه",
+        )
+        return
+    if quote["kind"] == "early":
         _entry(
             db, requester_wallet, remaining, "refund", booking=booking,
             description="لغو بیش از ۲۴ ساعت قبل از بازی — بازگشت باقی‌مانده بدون جریمه",
         )
         return
 
-    penalty = money.penalty_amount(remaining)
+    penalty = quote["penalty"]
     if initiator == "partner":
         _entry(
             db, requester_wallet, remaining, "refund", booking=booking,

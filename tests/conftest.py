@@ -5,11 +5,13 @@
 """
 import os
 
-os.environ["APP_DATABASE_URL"] = "sqlite:////tmp/tennis_test.db"
+# پیش‌فرض SQLite؛ برای تست هم‌زمانی: TEST_DATABASE_URL=postgresql+psycopg://...
+os.environ["APP_DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite:////tmp/tennis_test.db")
 os.environ["APP_DEV_MODE"] = "true"
 os.environ["APP_OTP_REQUEST_COOLDOWN_SECONDS"] = "0"
 os.environ["APP_OTP_HOURLY_LIMIT"] = "50"
 os.environ["APP_OTP_MAX_ATTEMPTS"] = "5"
+os.environ["APP_OTP_IP_HOURLY_LIMIT"] = "10000"
 os.environ["APP_PAYMENT_PROVIDER"] = "mock"
 os.environ["APP_SMS_PROVIDER"] = "console"
 os.environ["APP_USE_CELERY"] = "false"
@@ -18,7 +20,7 @@ os.environ["APP_MIN_WITHDRAW"] = "50000"
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 
 from app.db import SessionLocal, engine
 from app.main import app
@@ -32,18 +34,9 @@ from app.models import (
     Wallet,
 )
 
-PARTIAL_INDEX_SQL = (
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_active_booking_slot "
-    "ON bookings (partner_id, start_at) "
-    "WHERE status IN ('pending', 'accepted')"
-)
-
-
 def _reset_db() -> None:
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    with engine.begin() as conn:
-        conn.execute(text(PARTIAL_INDEX_SQL))
 
 
 @pytest.fixture()

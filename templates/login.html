@@ -1,47 +1,33 @@
 {% extends "base.html" %}
-{% block title %}ورود / ثبت‌نام — {{ app_name }}{% endblock %}
+{% block title %}ورود — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
 {% block content %}
-<div class="grid lg:grid-cols-2 gap-6 items-stretch max-w-4xl mx-auto mt-4">
-
-  <div class="card p-7 md:p-8">
-    <h1 class="font-black text-2xl text-sand-900">ورود / ثبت‌نام</h1>
-    <p class="text-sm text-sand-500 mt-1.5 mb-6">ورود فقط با کد پیامکی است؛ رمز عبوری وجود ندارد.</p>
-
-    {% if error %}
-      <div class="banner banner-err mb-4" role="alert"><span>{{ error }}</span></div>
-    {% endif %}
-
-    {% if step == 1 %}
-      <form method="post" action="/login/step1" class="space-y-4">
-        <label class="block text-sm font-black">شماره موبایل
-          <input name="mobile" inputmode="tel" placeholder="09123456789" required autofocus
-                 class="field mt-1.5 text-lg" dir="ltr">
-        </label>
-        <button class="btn btn-primary w-full">دریافت کد ورود</button>
-        <p class="text-sm text-sand-500 leading-7">با ورود، <a href="/rules" class="underline">قوانین لغو و جریمه</a> را خواهید دید و یک‌بار می‌پذیرید.</p>
-      </form>
-    {% else %}
-      <form method="post" action="/login/step2" class="space-y-4">
-        <div class="text-sm font-bold text-sand-700">کد پیامکی به شماره <b dir="ltr" class="text-sand-900">{{ mobile }}</b> ارسال شد.</div>
-        {% if dev_code %}
-          <div class="banner banner-info">
-            <span>حالت توسعه — کد شما: <b dir="ltr" class="text-lg">{{ dev_code }}</b></span>
-          </div>
-        {% endif %}
-        <input type="hidden" name="mobile" value="{{ mobile }}">
-        <label class="block text-sm font-black">کد ۶ رقمی
-          <input name="code" inputmode="numeric" maxlength="8" required autofocus autocomplete="one-time-code"
-                 class="field mt-1.5 text-center text-2xl font-black" dir="ltr">
-        </label>
-        <button class="btn btn-primary w-full">ورود و شروع</button>
-        <a href="/login" class="block text-center text-sm text-sand-500 underline">تغییر شماره / ارسال دوباره</a>
-      </form>
-    {% endif %}
-  </div>
-
-  {# تصویر خودِ برنامه: توپ نیمه‌زرد و نیمه‌مشکی لوگو #}
-  <div class="hidden lg:block rounded-lg overflow-hidden bg-black">
-    <img src="/static/img/logo.jpg" alt="توپ تنیس که نیمی زرد و نیمی مشکی است" class="w-full h-full object-cover" width="736" height="736">
-  </div>
+<div class="card" style="max-width:440px;margin-inline:auto;padding:28px">
+{% if step == 1 %}
+  <h1>ورود یا ثبت‌نام</h1>
+  <p class="muted" style="margin-block:4px 22px">شماره موبایل را وارد کنید تا کد ورود پیامک شود. رمز لازم نیست.</p>
+  <form method="post" action="/login/step1" class="stack">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="f"><label for="mobile">شماره موبایل</label>
+      <input class="in ltr" id="mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="۰۹۱۲۳۴۵۶۷۸۹" value="{{ mobile }}" required autofocus {{ ui.bad(errors, 'mobile') }}>
+      {{ ui.err(errors, 'mobile') }}</div>
+    <button class="btn btn-w">فرستادن کد</button>
+  </form>
+{% else %}
+  <h1>کد پیامک‌شده را وارد کنید</h1>
+  <p class="muted" style="margin-block:4px 22px">کد ۶ رقمی به <b class="nowrap" dir="ltr">{{ mobile|fa }}</b> فرستاده شد. <a href="/login?next={{ next|urlencode }}">تغییر شماره</a></p>
+  {% if dev_code and is_dev %}<div class="flash flash-warn">حالت توسعه، کد: <b dir="ltr" data-dev-code>{{ dev_code }}</b></div>{% endif %}
+  <form method="post" action="/login/step2" class="stack">
+    <input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="mobile" value="{{ mobile }}">
+    <div class="f"><label for="code">کد ورود</label>
+      <input class="in in-otp" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required autofocus {{ ui.bad(errors, 'code') }}>
+      {{ ui.err(errors, 'code') }}</div>
+    <button class="btn btn-w">ورود</button>
+  </form>
+  <form method="post" action="/login/step1" style="margin-block-start:6px">
+    <input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="mobile" value="{{ mobile }}">
+    <button class="btn btn-quiet btn-w" data-resend="{{ cooldown }}">ارسال دوباره کد</button>
+  </form>
+{% endif %}
 </div>
 {% endblock %}

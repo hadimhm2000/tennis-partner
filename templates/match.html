@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% set open_spots = [1 + m.players_needed - m.players|length, 0]|max %}
+{% set kind = fa_sport.get(m.sport) ~ (' تکی' if m.match_type == 'singles' else ' دوبل') %}
+{% set url = base_url ~ '/doubles/' ~ m.id %}
+{% set pitch = kind ~ '، ' ~ when ~ '، ' ~ m.location %}
+{% block title %}{{ kind }}، {{ when }} — {{ app_name }}{% endblock %}
+{% block meta %}<meta name="description" content="{{ pitch|fa }}">
+  <meta property="og:type" content="website"><meta property="og:title" content="{{ (open_spots|string ~ ' جای خالی: ' if open_spots else '')|fa }}{{ kind }}">
+  <meta property="og:description" content="{{ when }}، {{ m.location|fa }}. رایگان بپیوندید."><meta property="og:url" content="{{ url }}">
+  <meta property="og:image" content="{{ base_url }}/static/img/icon-512.png">{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{{ ui.back('/doubles', 'هم‌بازی رایگان') }}
+<article class="ticket">
+  <div style="padding:12px 12px 0">{{ ui.match_court(m) }}</div>
+  <div class="ticket-body" style="border:0">
+    <h1>{{ (m.date|shamsi_parts).relative }}، ساعت {{ m.start_hour|hour }}</h1>
+    <p class="muted">{{ m.date|shamsi_date }}، {{ m.location|fa }}</p>
+    <div class="row-wrap" style="margin-block:12px">{{ ui.sport_tag(m.sport) }}<span class="tag">{{ 'تکی' if m.match_type == 'singles' else 'دوبل' }}</span><span class="tag">سطح {{ fa_level.get(m.level) }}</span>
+      {% if m.status == 'cancelled' %}<span class="tag tag-bad">لغو شده</span>{% elif is_past %}<span class="tag">تمام شده</span>{% elif open_spots %}<span class="tag tag-wait">{{ open_spots|fa }} جای خالی</span>{% else %}<span class="tag tag-good">تکمیل شد</span>{% endif %}</div>
+    {% if m.note %}<p>{{ m.note|fa }}</p>{% endif %}
+    <h2 style="margin-block-start:18px;font-size:1.2rem">بازیکن‌ها</h2>
+    <ul class="row-wrap" style="margin-block-start:6px">
+      {% for p in m.players %}<li class="tag">{{ p.user.display_name if user else p.user.display_name.split(' ')[0] }}{% if p.user_id == m.creator_id %}، سازنده{% endif %}</li>{% endfor %}</ul>
+  </div>
+  {% if m.status != 'cancelled' and not is_past %}
+  <div class="ticket-body stack">
+    {% if not joined and open_spots %}
+      <form method="post" action="/ui/doubles/{{ m.id }}/join"><button class="btn btn-w">پیوستن به بازی</button></form>
+      {% if not user %}<p class="small muted">پیوستن رایگان است؛ فقط با شماره موبایل وارد می‌شوید و به همین صفحه برمی‌گردید.</p>{% endif %}
+    {% elif not joined %}<p>این بازی پر شده است. <a href="/doubles" class="link">بازی‌های دیگر را ببینید</a> یا <a href="/doubles/new" class="link">بازی خودتان را بسازید</a>.</p>{% endif %}
+    {% if joined and open_spots or user and user.id == m.creator_id %}<h3>دوستانتان را دعوت کنید</h3>{% else %}<h3>این بازی را برای دیگران بفرستید</h3>{% endif %}
+    <div class="row-wrap">
+      <button type="button" class="btn btn-line btn-s" data-share="native" data-title="{{ kind }}" data-text="{{ pitch|fa }}" data-url="{{ url }}">فرستادن</button>
+      <button type="button" class="btn btn-line btn-s" data-share="copy" data-url="{{ url }}">کپی لینک</button>
+      <a class="btn btn-line btn-s" rel="noopener" target="_blank" href="https://t.me/share/url?url={{ url|urlencode }}&text={{ (pitch|fa)|urlencode }}">تلگرام</a>
+      <a class="btn btn-line btn-s" rel="noopener" target="_blank" href="https://wa.me/?text={{ (pitch|fa ~ '\n' ~ url)|urlencode }}">واتساپ</a>
+    </div>
+    {% if user and user.id == m.creator_id %}
+      <form method="post" action="/ui/doubles/{{ m.id }}/cancel" data-confirm="این بازی لغو شود؟" data-confirm-text="به همه بازیکن‌هایی که پیوسته‌اند خبر می‌دهیم." data-confirm-ok="لغو بازی"><button class="btn btn-danger-line btn-w">لغو بازی</button></form>
+    {% elif joined %}
+      <form method="post" action="/ui/doubles/{{ m.id }}/leave" data-confirm="از این بازی خارج می‌شوید؟" data-confirm-text="جای شما برای دیگران آزاد می‌شود و به سازنده خبر می‌دهیم." data-confirm-ok="خروج از بازی"><button class="btn btn-danger-line btn-w">خروج از بازی</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+</article>
+{% endblock %}

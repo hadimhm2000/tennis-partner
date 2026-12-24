@@ -7,12 +7,9 @@
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
 
 from app import money
-from app.models import Booking
 from app.services import booking as booking_service
-from app.services import wallet as wallet_service
 from app.services.errors import DomainError
 from app.utils.tz import utcnow
 

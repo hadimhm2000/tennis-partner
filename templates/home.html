@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}خانه — {{ app_name }}{% endblock %}
+{% block content %}
+<h1>سلام {{ user.full_name.split(' ')[0] if user.full_name else '' }}</h1>
+
+<div class="cols" style="margin-block-start:18px">
+{% if next_booking %}{% set b = next_booking %}{% set as_partner = b.partner.user_id == user.id %}
+  <a href="/bookings/{{ b.id }}" class="ticket" style="text-decoration:none">
+    <div class="ticket-top" data-sport="{{ b.partner.sport }}">
+      <div class="between"><span class="strong">بازی بعدی شما</span><span class="strong" data-until="{{ b.start_at.isoformat() }}Z"></span></div>
+      <div class="num" style="margin-block-start:6px">{{ b.start_at|shamsi_datetime }}</div>
+    </div>
+    <div class="ticket-body between">
+      <span>{{ fa_sport.get(b.partner.sport) }} با <b>{{ b.requester.display_name if as_partner else b.partner.user.display_name }}</b>، {{ b.partner.play_location|fa }}</span>
+      {{ ui.status_tag(b.status) }}
+    </div>
+  </a>
+{% else %}
+  <div class="empty">{{ ui.court('tennis', 'singles', 1) }}
+    <h3>بازی بعدی‌تان هنوز معلوم نیست</h3>
+    <p>به یک بازی رایگان بپیوندید یا با یک پارتنر ساعت رزرو کنید.</p>
+    <div class="row-wrap" style="justify-content:center"><a href="/doubles" class="btn">پیدا کردن هم‌بازی</a><a href="/partners" class="btn btn-line">دیدن پارتنرها</a></div>
+  </div>
+{% endif %}
+</div>
+
+{% if requests %}
+<section class="section">
+  <div class="between"><h2>درخواست‌های منتظر پاسخ شما</h2>{% if requests_count > requests|length %}<a href="/bookings?role=partner" class="link">همه {{ requests_count|fa }} درخواست</a>{% endif %}</div>
+  <div class="items">
+  {% for b in requests %}
+    <div class="item" style="flex-wrap:wrap">
+      <div class="grow" style="min-width:210px"><b>{{ b.requester.display_name }}</b><div class="muted small">{{ b.start_at|shamsi_datetime }}، {{ 'تکی' if b.match_type == 'singles' else 'دوبل' }}{% if b.is_friendly %}، رایگان{% else %}، {{ (b.price)|toman }}{% endif %}</div></div>
+      <div class="row">
+        <form method="post" action="/ui/bookings/{{ b.id }}/accept"><button class="btn btn-s">پذیرفتن</button></form>
+        <form method="post" action="/ui/bookings/{{ b.id }}/decline" data-confirm="این درخواست رد شود؟" data-confirm-text="مبلغ کامل به بازیکن برمی‌گردد و این ساعت دوباره آزاد می‌شود." data-confirm-ok="رد کردن"><button class="btn btn-line btn-s">رد کردن</button></form>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% for b in unrated %}
+<section class="section card between" style="flex-wrap:wrap">
+  <div><h3>بازی با {{ b.partner.user.display_name }} چطور بود؟</h3><p class="muted small">نظر شما به بازیکن‌های بعدی کمک می‌کند پارتنر مناسبشان را پیدا کنند.</p></div>
+  <a href="/bookings/{{ b.id }}#rate" class="btn btn-line">امتیاز دادن</a>
+</section>
+{% endfor %}
+
+{% if mine %}
+<section class="section"><div class="between"><h2>بازی‌های رایگان شما</h2></div>
+  <div class="grid">{% for m in mine %}{{ ui.match_card(m, user, true) }}{% endfor %}</div></section>
+{% endif %}
+
+<section class="section">
+  <div class="between"><h2>بازی‌هایی که جا دارند</h2><a href="/doubles" class="link">همه</a></div>
+  {% if joinable %}<div class="grid">{% for m in joinable %}{{ ui.match_card(m, user) }}{% endfor %}</div>
+  {% else %}<div class="card between" style="flex-wrap:wrap"><p>الان بازیِ جادار نیست. یکی بسازید و لینکش را بفرستید.</p><a href="/doubles/new" class="btn">ساختن بازی</a></div>{% endif %}
+</section>
+
+<section class="section items">
+  <a href="/me/wallet" class="item"><span>موجودی کیف پول</span><b class="num" style="margin-inline-start:auto;font-size:1.3rem">{{ wallet.balance|toman }}</b><span class="muted">{{ ui.icon('next', 18) }}</span></a>
+  {% if partner %}<a href="/me/availability" class="item"><span>زمان‌های آزاد شما</span><span class="chev">{{ ui.icon('next', 18) }}</span></a>{% endif %}
+</section>
+{% endblock %}

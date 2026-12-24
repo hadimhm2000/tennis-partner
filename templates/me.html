@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}حساب من — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{% macro link(href, title, sub='') %}<a href="{{ href }}" class="item"><span class="grow"><b>{{ title }}</b>{% if sub %}<span class="small muted" style="display:block">{{ sub }}</span>{% endif %}</span><span class="chev">{{ ui.icon('next', 18) }}</span></a>{% endmacro %}
+<header class="row" style="margin-block-end:20px"><span class="avatar avatar-l" aria-hidden="true">{{ user.display_name[0] }}</span><div><h1>{{ user.display_name }}</h1><span class="muted" dir="ltr">{{ user.mobile|fa }}</span></div></header>
+<div class="stack">
+  <div class="items">{{ link('/me/wallet', 'کیف پول', wallet.balance|toman) }}{{ link('/me/packages', 'بسته‌های جلسه‌ای') }}{{ link('/me/profile', 'پروفایل و شبا') }}</div>
+  <h2 style="margin-block-start:12px">پارتنر تمرینی</h2>
+  <div class="items">{% if partner %}{{ link('/bookings?role=partner', 'درخواست‌ها و بازی‌ها') }}{{ link('/me/availability', 'زمان‌های آزاد') }}{{ link('/me/accounting', 'درآمد') }}{{ link('/partners/' ~ partner.id, 'صفحه شما از دید بازیکن‌ها') }}
+    {% else %}{{ link('/me/profile#partner', 'پارتنر شوید', 'ساعت‌های آزادتان را ثبت کنید و درآمد داشته باشید') }}{% endif %}</div>
+  <div class="items" style="margin-block-start:12px">{{ link('/rules', 'قوانین لغو و کارمزد') }}{% if user.role == 'admin' %}{{ link('/admin', 'پنل مدیریت') }}{% endif %}
+    <button type="button" class="item" data-install hidden><b>نصب روی گوشی</b><span class="chev">{{ ui.icon('next', 18) }}</span></button></div>
+  <form method="post" action="/logout"><button class="btn btn-line btn-w">خروج از حساب</button></form>
+</div>
+{% endblock %}

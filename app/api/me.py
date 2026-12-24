@@ -3,11 +3,11 @@
 مسیرهای GET این روتر با تطبیق محتوا کار می‌کنند: مرورگر صفحه HTML می‌گیرد
 و کلاینت API پاسخ JSON (مسیرهای بخش ۵ سند بدون تغییر می‌مانند).
 """
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_partner_profile
-from app.db import get_db
+from app.db import DbSession
 from app.models import PartnerProfile, User
 from app.schemas import AvailabilityIn, PhoneVerifyIn, ProfileIn
 from app.security import normalize_mobile
@@ -19,18 +19,13 @@ from app.services import otp as otp_service
 from app.services import packages as packages_service
 from app.services import wallet as wallet_service
 from app.services.errors import DomainError
-from app.ui import wants_html
-from app.utils.tz import format_shamsi_date
+from app.utils.tz import format_shamsi_date, format_shamsi_datetime
 
 router = APIRouter(prefix="/me", tags=["me"])
 
 
 @router.get("/profile", summary="پروفایل من")
-def my_profile(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    if wants_html(request):
-        from app.api.pages import profile_page
-
-        return profile_page(request, db)
+def my_profile(db: Session = DbSession, user: User = Depends(get_current_user)):
     partner = db.query(PartnerProfile).filter(PartnerProfile.user_id == user.id).first()
     return {
         "id": user.id,
@@ -65,7 +60,7 @@ def _partner_dict(db, p: PartnerProfile) -> dict:
 
 @router.put("/profile", summary="ویرایش پروفایل (و ساخت پروفایل پارتنر)")
 def update_profile(
-    payload: ProfileIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+    payload: ProfileIn, db: Session = DbSession, user: User = Depends(get_current_user)
 ):
     user.full_name = payload.full_name or user.full_name
 
@@ -95,21 +90,16 @@ def update_profile(
 
 
 @router.post("/phone/verify", summary="تأیید شماره موبایل جدید")
-def verify_phone(payload: PhoneVerifyIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def verify_phone(payload: PhoneVerifyIn, db: Session = DbSession, user: User = Depends(get_current_user)):
     otp_service.commit_pending_mobile(db, user, payload.code)
     return {"ok": True, "mobile": user.mobile}
 
 
 @router.get("/availability", summary="زمان‌های آزاد من (پارتنر)")
 def list_availability(
-    request: Request,
-    db: Session = Depends(get_db),
+    db: Session = DbSession,
     user: User = Depends(get_current_user),
 ):
-    if wants_html(request):
-        from app.api.pages import availability_page
-
-        return availability_page(request, db)
     partner = db.query(PartnerProfile).filter(PartnerProfile.user_id == user.id).first()
     if partner is None:
         raise DomainError("ابتدا پروفایل پارتنر خود را کامل کنید", 404)
@@ -128,7 +118,7 @@ def list_availability(
 @router.post("/availability", summary="ثبت بازه زمانی آزاد")
 def add_availability(
     payload: AvailabilityIn,
-    db: Session = Depends(get_db),
+    db: Session = DbSession,
     profile: PartnerProfile = Depends(get_partner_profile),
 ):
     window = availability_service.add_window(
@@ -140,7 +130,7 @@ def add_availability(
 @router.delete("/availability/{window_id}", summary="حذف بازه زمانی آزاد")
 def delete_availability(
     window_id: int,
-    db: Session = Depends(get_db),
+    db: Session = DbSession,
     profile: PartnerProfile = Depends(get_partner_profile),
 ):
     availability_service.delete_window(db, profile, window_id)
@@ -151,7 +141,7 @@ def delete_availability(
 def my_bookings(
     role: str = Query("requester", pattern="^(requester|partner)$"),
     when: str = Query("upcoming", pattern="^(upcoming|past)$"),
-    db: Session = Depends(get_db),
+    db: Session = DbSession,
     user: User = Depends(get_current_user),
 ):
     maintenance.run_maintenance_safe(db)
@@ -162,7 +152,7 @@ def _booking_dict(b) -> dict:
     return {
         "id": b.id,
         "start_at": b.start_at.isoformat(),
-        "start_shamsi": None,  # در پاسخ JSON کامل، لایه نمایش شمسی را می‌سازد
+        "start_shamsi": format_shamsi_datetime(b.start_at),
         "price": b.price,
         "commission": b.commission,
         "status": b.status,
@@ -170,31 +160,23 @@ def _booking_dict(b) -> dict:
         "package_id": b.package_id,
         "rating": b.rating,
         "review": b.review,
-        "partner_name": b.partner.user.full_name or b.partner.user.mobile,
-        "requester_name": b.requester.full_name or b.requester.mobile,
+        "partner_name": b.partner.user.display_name,
+        "requester_name": b.requester.display_name,
     }
 
 
 @router.get("/accounting", summary="جدول حسابداری پارتنر")
-def my_accounting(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    if wants_html(request):
-        from app.api.pages import accounting_page
-
-        return accounting_page(request, db)
+def my_accounting(db: Session = DbSession, user: User = Depends(get_current_user)):
     return accounting_service.partner_accounting(db, user)
 
 
 @router.get("/packages", summary="بسته‌های جلسه‌ای من")
-def my_packages(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    if wants_html(request):
-        from app.api.pages import packages_page
-
-        return packages_page(request, db)
+def my_packages(db: Session = DbSession, user: User = Depends(get_current_user)):
     return [
         {
             "id": p.id,
             "partner_id": p.partner_id,
-            "partner_name": p.partner.user.full_name or p.partner.user.mobile,
+            "partner_name": p.partner.user.display_name,
             "sessions_total": p.sessions_total,
             "sessions_remaining": p.sessions_remaining,
             "price_per_session": p.price_per_session,
@@ -204,7 +186,7 @@ def my_packages(request: Request, db: Session = Depends(get_db), user: User = De
 
 
 @router.post("/accept-rules", summary="پذیرش قوانین لغو و جریمه (بخش ۹)")
-def accept_rules(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def accept_rules(db: Session = DbSession, user: User = Depends(get_current_user)):
     from app.models import utcnow
 
     user.accepted_rules_at = utcnow()

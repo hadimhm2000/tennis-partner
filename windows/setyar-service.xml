@@ -1,0 +1,18 @@
+<!-- WinSW config: copy WinSW-x64.exe next to this file as setyar-service.exe -->
+<service>
+  <id>setyar</id>
+  <name>SetYar web</name>
+  <description>SetYar (FastAPI / uvicorn) on 127.0.0.1:8000</description>
+  <executable>%BASE%\..\.venv\Scripts\python.exe</executable>
+  <arguments>-m uvicorn app.main:app --host 127.0.0.1 --port 8000</arguments>
+  <workingdirectory>%BASE%\..</workingdirectory>
+  <env name="PYTHONUTF8" value="1"/>
+  <env name="PYTHONUNBUFFERED" value="1"/>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="5 sec"/>
+  <logpath>%BASE%\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

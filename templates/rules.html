@@ -1,44 +1,44 @@
 {% extends "base.html" %}
-{% block title %}قوانین — {{ app_name }}{% endblock %}
+{% block title %}قوانین لغو و کارمزد — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
 {% block content %}
-<div class="max-w-3xl mx-auto">
-  <div class="card p-6 md:p-8">
-    <div class="mb-5">
-      <h1 class="font-bold text-2xl text-sand-900">قوانین لغو، جریمه و کارمزد</h1>
-      <p class="text-sm text-sand-500 mt-1.5">این قوانین فقط یک‌بار، همان ابتدای ورود پذیرفته می‌شود و دیگر وسط کار از شما پرسیده نمی‌شود.</p>
-    </div>
+{% set need = user and not user.accepted_rules_at %}
+<h1>{{ 'پیش از شروع، این‌ها را بدانید' if need else 'قوانین لغو و کارمزد' }}</h1>
+{% if need %}<p class="muted">فقط همین یک بار پرسیده می‌شود.</p>{% endif %}
 
-    <div class="space-y-3 text-sand-700 leading-8 text-sm">
-      <p><b class="text-sand-900">کارمزد سایت ۱۵٪</b> است که هنگام پذیرش درخواست ثبت می‌شود و <b>برگشت‌ناپذیر</b> است:
-        ۷٫۵٪ بر عهده پرداخت‌کننده (روی قیمت اضافه می‌شود) و ۷٫۵٪ از سهم پارتنر کسر می‌شود.
-        باقی‌مانده (۹۲٫۵٪ قیمت) تا پایان بازی نزد سایت نگه داشته و سپس به کیف پول پارتنر واریز می‌شود.</p>
-      <p><b class="text-sand-900">پرداخت:</b> اگر موجودی کیف پول کافی باشد مبلغ از کیف پول کسر می‌شود؛ در غیر این صورت درگاه پرداخت بانکی
-        برای همان مبلغ باز می‌شود و پس از پرداخت، رزرو به‌صورت خودکار ثبت می‌گردد.</p>
-      <p><b class="text-sand-900">رد یا انقضای درخواست (قبل از پذیرش):</b> کل مبلغ پرداختی (قیمت + کارمزد) به کیف پول بازیکن برمی‌گردد.</p>
-      <p><b class="text-sand-900">لغو بیش از ۲۴ ساعت قبل از بازی:</b> باقی‌مانده مبلغ به بازیکن برمی‌گردد، بدون جریمه؛ کارمزد برنمی‌گردد.</p>
-      <p><b class="text-sand-900">لغو توسط پارتنر (کمتر از ۲۴ ساعت مانده):</b> باقی‌مانده به بازیکن برمی‌گردد و جریمه ۲۵٪ باقی‌مانده
-        از کیف پول پارتنر کسر و مستقیماً به کیف پول بازیکن واریز می‌شود؛ سهمی برای سایت ندارد.</p>
-      <p><b class="text-sand-900">لغو توسط بازیکن (کمتر از ۲۴ ساعت مانده):</b> جریمه ۲۵٪ باقی‌مانده مستقیماً به کیف پول پارتنر
-        می‌رود و ۷۵٪ آن به بازیکن برمی‌گردد؛ سهمی برای سایت ندارد.</p>
-      <p><b class="text-sand-900">هم‌بازی دوستانه و بازی دوبل:</b> قیمت صفر و بدون کارمزد است.</p>
-      <p><b class="text-sand-900">پایان خودکار بازی:</b> وقتی تاریخ و ساعت بازی تمام شود و رزرو لغو نشده باشد، بازی خودکار «انجام‌شده» ثبت و سهم پارتنر واریز می‌شود؛ نیازی به تأیید پایان بازی نیست.</p>
-      <p><b class="text-sand-900">بسته ۱۰ جلسه‌ای:</b> هر جلسه ۱۰٪ ارزان‌تر از قیمت ساعتی پارتنر است؛ مبلغ بسته هنگام خرید از کیف پول
-        کسر و هر جلسه هنگام رزرو از اعتبار بسته مصرف می‌شود (فقط کارمزد ۷٫۵٪ از کیف پول).</p>
-      <p><b class="text-sand-900">برداشت پارتنر:</b> درآمد شما پس از پایان هر بازی به کیف پول واریز می‌شود؛ برای برداشت،
-        شماره شبا خود را در پروفایل ثبت کنید تا تسویه به همان حساب انجام شود.</p>
-    </div>
-
-    {% if user and not user.accepted_rules_at %}
-      <form method="post" action="/rules/accept" class="mt-7">
-        <input type="hidden" name="next" value="{{ request.query_params.get('next', '/partners') }}">
-        <button class="btn btn-primary w-full py-4 text-base">مطالعه کردم و می‌پذیرم </button>
-        <p class="text-xs text-sand-500 text-center mt-3">برای ادامه و رزرو بازی، پذیرش قوانین لازم است.</p>
-      </form>
-    {% elif user %}
-      <div class="banner banner-ok mt-7"><span>شما این قوانین را پذیرفته‌اید — دیگر لازم نیست دوباره تأیید کنید.</span></div>
-    {% else %}
-      <a href="/login" class="btn btn-primary w-full py-4 text-base mt-7">برای پذیرش قوانین، ابتدا وارد شوید</a>
-    {% endif %}
-  </div>
+<div class="card stack" style="margin-block-start:18px">
+  <h2>اگر رزرو لغو شود</h2>
+  <dl class="bill">
+    <div><dt>پارتنر رد کند یا جواب ندهد</dt><dd class="pos">همه مبلغ برمی‌گردد</dd></div>
+    <div><dt>شما پیش از پذیرش پارتنر لغو کنید</dt><dd class="pos">همه مبلغ برمی‌گردد</dd></div>
+    <div><dt>بعد از پذیرش، بیش از ۲۴ ساعت مانده</dt><dd>همه به‌جز کارمزد</dd></div>
+    <div><dt>بعد از پذیرش، کمتر از ۲۴ ساعت مانده</dt><dd class="neg">۲۵٪ جریمه</dd></div>
+  </dl>
+  <p class="small muted">جریمه ۲۵٪ِ مبلغ باقی‌مانده پس از کارمزد است و کامل به طرف مقابل می‌رسد: اگر پارتنر دیر لغو کند، جریمه را شما می‌گیرید. سایت از جریمه سهمی ندارد. بعد از رسیدن ساعت بازی، لغو ممکن نیست.</p>
 </div>
+
+<div class="card stack" style="margin-block-start:16px">
+  <h2>کارمزد و پول شما</h2>
+  <ul class="stack-s" style="list-style:disc;padding-inline-start:20px">
+    <li>کارمزد سایت ۱۵٪ است: ۷٫۵٪ روی قیمت از بازیکن و ۷٫۵٪ از سهم پارتنر. با پذیرش درخواست ثبت می‌شود و برنمی‌گردد.</li>
+    <li>باقی پول تا پایان بازی نزد سایت می‌ماند. یک ساعت بعد از شروع، بازی خودکار تمام‌شده ثبت و سهم پارتنر واریز می‌شود.</li>
+    <li>اگر کیف پول کافی نباشد، درگاه بانک برای کسری باز می‌شود و پس از پرداخت، رزرو خودکار ثبت می‌شود.</li>
+    <li>بسته ۱۰ جلسه‌ای هر جلسه را ۱۰٪ ارزان‌تر می‌کند. کارمزد ۷٫۵٪ هر جلسه هنگام رزرو جدا پرداخت می‌شود.</li>
+    <li>بازی‌های رایگان نه قیمت دارند و نه کارمزد.</li>
+    <li>برداشت به شبای ثبت‌شده در پروفایل واریز می‌شود و مبلغ آن همان لحظه درخواست از موجودی کنار می‌رود.</li>
+  </ul>
+</div>
+
+{% if need %}
+<form method="post" action="/rules/accept" class="card stack" style="margin-block-start:16px">
+  <input type="hidden" name="next" value="{{ next }}">
+  {% if not user.full_name %}
+  <div class="f"><label for="full_name">نام شما</label>
+    <input class="in" id="full_name" name="full_name" autocomplete="name" maxlength="120" required value="{{ form.full_name or '' }}" {{ ui.bad(errors, 'full_name', true) }}>
+    <p class="hint" id="hint-full_name">هم‌بازی‌ها این نام را می‌بینند. شماره موبایلتان به کسی نشان داده نمی‌شود.</p>
+    {{ ui.err(errors, 'full_name') }}</div>
+  {% endif %}
+  <button class="btn btn-w">قوانین را می‌پذیرم</button>
+</form>
+{% endif %}
 {% endblock %}

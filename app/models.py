@@ -18,6 +18,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -52,6 +53,11 @@ class User(Base):
 
     wallet: Mapped["Wallet | None"] = relationship(back_populates="user", uselist=False)
     partner_profile: Mapped["PartnerProfile | None"] = relationship(back_populates="user", uselist=False)
+
+    @property
+    def display_name(self) -> str:
+        """نام قابل نمایش به دیگران — شماره موبایل هیچ‌وقت به کاربر دیگر نشان داده نمی‌شود."""
+        return self.full_name or f"بازیکن {self.id}"
 
     __table_args__ = (CheckConstraint("role IN ('player','admin')", name="ck_user_role"),)
 
@@ -140,7 +146,7 @@ class Booking(Base):
     __table_args__ = (
         CheckConstraint(
             "status IN ('pending','accepted','declined','done',"
-            "'cancelled_by_partner','cancelled_by_requester','expired')",
+            "'cancelled_by_partner','cancelled_by_requester','cancelled_by_admin','expired')",
             name="ck_booking_status",
         ),
         CheckConstraint("rating IS NULL OR (rating >= 1 AND rating <= 5)", name="ck_booking_rating"),
@@ -148,6 +154,13 @@ class Booking(Base):
         CheckConstraint("match_type IN ('singles','doubles')", name="ck_booking_match_type"),
         Index("ix_booking_partner_status", "partner_id", "status"),
         Index("ix_booking_requester_status", "requester_id", "status"),
+        Index("ix_booking_start_at", "start_at"),
+        # ضامن نهایی جلوگیری از رزرو هم‌زمان؛ باید اینجا هم باشد وگرنه مایگریشن خودکار بعدی حذفش می‌کند
+        Index(
+            "uq_active_booking_slot", "partner_id", "start_at", unique=True,
+            postgresql_where=text("status IN ('pending', 'accepted')"),
+            sqlite_where=text("status IN ('pending', 'accepted')"),
+        ),
     )
 
 
@@ -252,6 +265,7 @@ class Payment(Base):
     slot_start_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # شروع اسلات برای purpose=booking
     match_type: Mapped[str] = mapped_column(String(16), default="singles")  # تکی/دوبل برای رزرو معلق
     result_note: Mapped[str] = mapped_column(String(255), default="")  # نتیجه عملیات خودکار پس از پرداخت
+    result_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # آیا رزرو/بسته واقعاً ثبت شد؟
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
@@ -303,6 +317,24 @@ class SiteNotification(Base):
             "kind IN ('request','accept','decline','cancel','complete','expired','payment','doubles','info')",
             name="ck_notif_kind",
         ),
+    )
+
+
+class SlotAlert(Base):
+    """«خبرم کن» — اگر ساعت پُر پارتنر آزاد شد، به کاربر اعلان بده."""
+    __tablename__ = "slot_alerts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    partner_id: Mapped[int] = mapped_column(ForeignKey("partner_profiles.id"))
+    start_at: Mapped[datetime] = mapped_column(DateTime)  # UTC
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "partner_id", "start_at", name="uq_slot_alert"),
+        Index("ix_slot_alert_slot", "partner_id", "start_at"),
     )
 
 
@@ -362,6 +394,7 @@ class OtpRequest(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     mobile: Mapped[str] = mapped_column(String(16), index=True)
+    ip: Mapped[str | None] = mapped_column(String(45), nullable=True, index=True)  # سقف درخواست هر شبکه
     code_hash: Mapped[str] = mapped_column(String(128))
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     consumed: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -382,6 +415,7 @@ class WithdrawalRequest(Base):
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | settled | rejected
     sheba: Mapped[str] = mapped_column(String(26), default="")  # شبا ثبت‌شده کاربر هنگام درخواست
     note: Mapped[str] = mapped_column(String(255), default="")  # شماره پیگیری یا توضیح تسویه
+    held: Mapped[bool] = mapped_column(Boolean, default=False)  # مبلغ از کیف پول کنار گذاشته شده است
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     settled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 

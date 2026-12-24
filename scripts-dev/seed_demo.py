@@ -1,101 +1,97 @@
-"""داده نمایشی برای بررسی بصری سایت (فقط دیتابیس توسعه)."""
+"""داده نمایشی برای بررسی بصری سایت — فقط دیتابیس توسعه؛ همه داده‌های قبلی همان جدول‌ها پاک می‌شود."""
 import os
 import sys
 from datetime import timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from app.config import get_settings  # noqa: E402
+
+if get_settings().is_production:
+    sys.exit("این اسکریپت در محیط تولید اجرا نمی‌شود.")
+
 from app.db import SessionLocal  # noqa: E402
-from app.models import (  # noqa: E402
-    AvailabilityWindow,
-    DoubleMatch,
-    DoubleMatchPlayer,
-    PartnerProfile,
-    SiteNotification,
-    User,
-)
+from app.models import AvailabilityWindow, Base, Booking, PartnerProfile, User, utcnow  # noqa: E402
+from app.services import booking as booking_service  # noqa: E402
+from app.services import doubles as doubles_service  # noqa: E402
 from app.services import wallet as wallet_service  # noqa: E402
-from app.utils.tz import next_days  # noqa: E402
-from app.models import utcnow  # noqa: E402
+from app.utils.tz import local_date_hour_to_utc, next_days  # noqa: E402
 
 db = SessionLocal()
+for table in reversed(Base.metadata.sorted_tables):
+    db.execute(table.delete())
 
-# کاربران
-def upsert_user(mobile, name, role="player", sheba=None):
-    u = db.query(User).filter(User.mobile == mobile).first()
-    if u is None:
-        u = User(mobile=mobile, full_name=name, phone_verified=True, role=role, sheba=sheba)
-        db.add(u)
-        db.flush()
-    u.full_name = name
-    u.accepted_rules_at = u.accepted_rules_at or utcnow()
+
+def user(n, name, role="player", sheba=None, balance=0):
+    u = User(mobile=f"0913000000{n}", full_name=name, phone_verified=True, role=role, sheba=sheba,
+             accepted_rules_at=utcnow())
+    db.add(u)
+    db.flush()
+    wallet = wallet_service.ensure_wallet(db, u)
+    if balance:
+        wallet_service._entry(db, wallet, balance, "topup", description="شارژ نمایشی")
     return u
 
-admin = upsert_user("09130000001", "مدیر سایت", role="admin")
-ali = upsert_user("09130000002", "علی رضایی", sheba="IR820540102680020087909002")
-sara = upsert_user("09130000003", "سارا محمدی", sheba="IR120620000000100034556001")
-reza = upsert_user("09130000004", "رضا کریمی")
-mina = upsert_user("09130000005", "مینا احدی")
 
-# پارتنرها
-def upsert_partner(user, sport, level, years, price, loc, friendly, play_type, bio):
-    p = db.query(PartnerProfile).filter(PartnerProfile.user_id == user.id).first()
-    if p is None:
-        p = PartnerProfile(user_id=user.id, sport=sport, level=level, years_experience=years,
-                           hourly_price=price, play_location=loc, offers_friendly=friendly,
-                           play_type=play_type, bio=bio)
-        db.add(p)
-        db.flush()
-        return p
-    p.sport, p.level, p.years_experience, p.hourly_price = sport, level, years, price
-    p.play_location, p.offers_friendly, p.play_type, p.bio = loc, friendly, play_type, bio
+def partner(u, sport, level, years, price, friendly, play_type, bio, location):
+    p = PartnerProfile(user_id=u.id, sport=sport, level=level, years_experience=years, hourly_price=price,
+                       play_location=location, offers_friendly=friendly, play_type=play_type, bio=bio)
+    db.add(p)
+    db.flush()
+    for i, d in enumerate(next_days(14)):
+        if (i + p.id) % 3:
+            db.add(AvailabilityWindow(partner_id=p.id, date=d, start_hour=9, end_hour=12))
+            db.add(AvailabilityWindow(partner_id=p.id, date=d, start_hour=16, end_hour=21))
+    db.flush()
     return p
 
-p1 = upsert_partner(ali, "tennis", "advanced", 8, 400_000, "یزد", True, "both",
-                    "پارتنر تنیس با ۸ سال سابقه؛ بازی تکی و دوبل، مناسب تمرین مسابقه‌ای.")
-p2 = upsert_partner(sara, "beach_tennis", "pro", 10, 500_000, "یزد", True, "doubles",
-                    "قهرمان تنیس ساحلی استان؛ فقط بازی دوبل.")
-p3 = upsert_partner(reza, "paddle", "intermediate", 3, 350_000, "یزد", False, "both",
-                    "عاشق پدل! سطح متوسط، منتظر هم‌بازی هستم.")
 
-# زمان آزاد
-db.query(AvailabilityWindow).delete()
-for p in (p1, p2, p3):
-    for i, d in enumerate(next_days(10)):
-        if (i + p.id) % 2 == 0:
-            db.add(AvailabilityWindow(partner_id=p.id, date=d, start_hour=9, end_hour=13))
-            db.add(AvailabilityWindow(partner_id=p.id, date=d, start_hour=16, end_hour=21))
+admin = user(1, "مدیر سایت", role="admin")
+ali = user(2, "علی رضایی", sheba="IR130540102680020087909002")
+sara = user(3, "سارا محمدی")
+reza = user(4, "رضا کریمی", balance=2_000_000)
+mina = user(5, "مینا احدی", balance=1_500_000)
+nima = user(6, "نیما صادقی", balance=2_000_000)
 
-# کیف پول شارژ برای نمایش
-w = wallet_service.ensure_wallet(db, mina)
-if w.balance < 900_000:
-    wallet_service._entry(db, w, 900_000, "topup", description="شارژ نمایشی")
+p_ali = partner(ali, "tennis", "advanced", 8, 400_000, True, "both",
+                "هشت سال سابقه بازی و تمرین مسابقه‌ای. برای کسانی که می‌خواهند سرویس و بازی پای تور را بهتر کنند.", "مجموعه تنیس فرهنگیان")
+p_sara = partner(sara, "beach_tennis", "pro", 10, 500_000, True, "doubles", "تمرین دوبل تنیس ساحلی، از سطح متوسط به بالا.", "زمین ساحلی صفاییه")
+p_reza = partner(reza, "paddle", "intermediate", 3, 350_000, False, "both", "", "باشگاه پدل آفتاب")
 
-# بازی دوبل
-db.query(DoubleMatchPlayer).delete()
-db.query(DoubleMatch).delete()
-d1 = next_days(2)[0]
-d2 = next_days(4)[0]
-m1 = DoubleMatch(creator_id=ali.id, sport="tennis", date=d1, start_hour=18, location="مجموعه تنیس فرهنگیان یزد",
-                 level="intermediate", players_needed=1, note="زمین رزرو شده؛ فقط یک نفر دیگر لازم داریم!", status="open")
-m2 = DoubleMatch(creator_id=sara.id, sport="paddle", date=d2, start_hour=17, location="باشگاه پدل آفتاب",
-                 level="advanced", players_needed=2, note="دو نفر برای دوبل پدل حرفه‌ای", status="open")
-db.add_all([m1, m2])
-db.flush()
-db.add_all([
-    DoubleMatchPlayer(match_id=m1.id, user_id=ali.id),
-    DoubleMatchPlayer(match_id=m2.id, user_id=sara.id),
-    DoubleMatchPlayer(match_id=m2.id, user_id=reza.id),
-])
+# بازی‌های گذشته با نظر
+for i, (who, stars, text) in enumerate([
+    (nima, 5, "خیلی منظم و دقیق. بعد از دو جلسه سرویسم کاملاً عوض شد."),
+    (reza, 4, "تمرین خوبی بود، فقط زمین کمی شلوغ بود."),
+]):
+    b = Booking(requester_id=who.id, partner_id=p_ali.id, start_at=utcnow().replace(minute=30, second=0, microsecond=0) - timedelta(days=6 + i * 5),
+                price=400_000, status="pending")
+    db.add(b)
+    db.flush()
+    wallet_service.hold_booking_funds(db, b)
+    wallet_service.settle_commission(db, b)
+    wallet_service.payout_partner(db, b)
+    b.status, b.rating, b.review = "done", stars, text
 
-# اعلان نمونه برای علی
-if not db.query(SiteNotification).filter(SiteNotification.user_id == ali.id).count():
-    db.add(SiteNotification(user_id=ali.id, kind="request", title="🎾 درخواست بازی از مینا احدی",
-                            body="درخواست بازی جدید از مینا احدی ثبت شد. برای پاسخ به سایت مراجعه کنید.",
-                            link="/bookings"))
-    db.add(SiteNotification(user_id=ali.id, kind="doubles", title="👥 رضا کریمی به بازی دوبل شما پیوست",
-                            body="رضا کریمی به بازی شما پیوست.", link="/doubles"))
+
+def slot(p):
+    """نزدیک‌ترین ساعت آزاد فردا به بعد"""
+    w = db.query(AvailabilityWindow).filter(AvailabilityWindow.partner_id == p.id, AvailabilityWindow.date >= next_days(2)[1],
+                                            AvailabilityWindow.start_hour == 16).order_by(AvailabilityWindow.date).first()
+    return w.date
+
+
+d = slot(p_ali)
+b1 = booking_service.create_booking(db, mina, p_ali, local_date_hour_to_utc(d, 17))
+booking_service.accept_booking(db, ali, b1.id)
+booking_service.create_booking(db, nima, p_ali, local_date_hour_to_utc(d, 18), match_type="doubles")
+
+days = next_days(6)
+doubles_service.create_match(db, ali, "tennis", days[1], 18, "مجموعه تنیس فرهنگیان", "intermediate", 1, "زمین رزرو شده و سه نفریم.")
+m = doubles_service.create_match(db, sara, "paddle", days[2], 17, "باشگاه پدل آفتاب", "advanced", 3, "")
+doubles_service.join_match(db, reza, m.id)
+doubles_service.create_match(db, nima, "beach_tennis", days[4], 9, "زمین ساحلی صفاییه", "beginner", 1, "تازه شروع کرده‌ام.", "singles")
 
 db.commit()
+wallet_service.verify_ledger_integrity(db)
 print("seed ok:", db.query(User).count(), "users,", db.query(PartnerProfile).count(), "partners")
 db.close()

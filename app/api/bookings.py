@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.db import get_db
+from app.db import DbSession
 from app.models import PartnerProfile, User
 from app.schemas import BookingCancelIn, BookingCreateIn, BookingOut, RateIn
 from app.services import booking as booking_service
@@ -19,7 +19,7 @@ def _to_utc(dt) -> "object":
 
 
 @router.post("", response_model=BookingOut, summary="ایجاد درخواست رزرو")
-def create_booking(payload: BookingCreateIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def create_booking(payload: BookingCreateIn, db: Session = DbSession, user: User = Depends(get_current_user)):
     partner = db.get(PartnerProfile, payload.partner_id)
     if partner is None:
         raise DomainError("پارتنر پیدا نشد", 404)
@@ -29,17 +29,17 @@ def create_booking(payload: BookingCreateIn, db: Session = Depends(get_db), user
 
 
 @router.get("/{booking_id}", response_model=BookingOut, summary="جزئیات یک رزرو")
-def get_booking(booking_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_booking(booking_id: int, db: Session = DbSession, user: User = Depends(get_current_user)):
     return booking_service.get_booking(db, user, booking_id)
 
 
 @router.post("/{booking_id}/accept", response_model=BookingOut, summary="پذیرش توسط پارتنر")
-def accept(booking_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def accept(booking_id: int, db: Session = DbSession, user: User = Depends(get_current_user)):
     return booking_service.accept_booking(db, user, booking_id)
 
 
 @router.post("/{booking_id}/decline", response_model=BookingOut, summary="رد توسط پارتنر")
-def decline(booking_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def decline(booking_id: int, db: Session = DbSession, user: User = Depends(get_current_user)):
     return booking_service.decline_booking(db, user, booking_id)
 
 
@@ -47,7 +47,7 @@ def decline(booking_id: int, db: Session = Depends(get_db), user: User = Depends
 def cancel(
     booking_id: int,
     payload: BookingCancelIn | None = None,
-    db: Session = Depends(get_db),
+    db: Session = DbSession,
     user: User = Depends(get_current_user),
 ):
     reason = payload.reason if payload else ""
@@ -55,7 +55,7 @@ def cancel(
 
 
 @router.post("/{booking_id}/complete", response_model=BookingOut, summary="ثبت پایان بازی")
-def complete(booking_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def complete(booking_id: int, db: Session = DbSession, user: User = Depends(get_current_user)):
     return booking_service.complete_booking(db, user, booking_id)
 
 
@@ -63,7 +63,7 @@ def complete(booking_id: int, db: Session = Depends(get_db), user: User = Depend
 def rate(
     booking_id: int,
     payload: RateIn,
-    db: Session = Depends(get_db),
+    db: Session = DbSession,
     user: User = Depends(get_current_user),
 ):
     return booking_service.rate_booking(db, user, booking_id, payload.rating, payload.review)

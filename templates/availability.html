@@ -1,56 +1,24 @@
 {% extends "base.html" %}
 {% block title %}زمان‌های آزاد — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold text-sand-900 mb-5">زمان‌های آزاد من</h1>
-
-{% if not partner %}
-  <div class="card p-10 text-center text-sand-500 font-bold">
-    برای ثبت زمان آزاد ابتدا پروفایل پارتنر خود را در
-    <a href="/me/profile" class="underline text-ball-700">پروفایل</a> تکمیل کنید.
-  </div>
+{{ ui.back('/me', 'حساب من') }}
+<h1>زمان‌های آزاد</h1>
+{% if not partner %}<div class="empty" style="margin-block-start:16px"><h3>اول پروفایل پارتنر را کامل کنید</h3><p>رشته و قیمت را مشخص کنید، بعد ساعت‌های آزادتان را ثبت کنید.</p><a href="/me/profile#partner" class="btn">تکمیل پروفایل</a></div>
 {% else %}
-  <form method="post" action="/ui/availability/add" class="card p-5 mb-6 space-y-4">
-    <div>
-      <div class="font-bold text-sm mb-2">روز را انتخاب کنید</div>
-      <div class="flex flex-wrap gap-2">
-        {% for d in days %}
-        <label class="pill-option">
-          <input type="radio" name="date" value="{{ d.isoformat() }}" class="peer sr-only" {% if loop.first %}required{% endif %}>
-          <span>{{ d|shamsi_date }}</span>
-        </label>
-        {% endfor %}
-      </div>
-    </div>
-    <div class="flex gap-3 items-end flex-wrap">
-      <label class="text-sm font-bold">از ساعت
-        <select name="start_hour" class="field mt-1.5">
-          {% for h in range(6, 24) %}<option value="{{ h }}">{{ h }}:۰۰</option>{% endfor %}
-        </select>
-      </label>
-      <label class="text-sm font-bold">تا ساعت
-        <select name="end_hour" class="field mt-1.5">
-          {% for h in range(7, 25) %}<option value="{{ h }}" {% if h == 23 %}selected{% endif %}>{{ h }}:۰۰</option>{% endfor %}
-        </select>
-      </label>
-      <button class="btn btn-primary px-8">ثبت بازه</button>
-    </div>
-  </form>
-
-  {% if not windows %}
-    <div class="card p-6 text-sand-500 font-bold">هنوز زمانی ثبت نکرده‌اید.</div>
-  {% endif %}
-  <div class="space-y-2">
-    {% for w in windows %}
-    <div class="card px-5 py-3 flex justify-between items-center">
-      <div>
-        <span class="badge badge-dark">{{ w.date|shamsi_date }}</span>
-        <span class="text-sand-600 text-sm font-bold mr-2">ساعت {{ w.start_hour }} تا {{ w.end_hour }}</span>
-      </div>
-      <form method="post" action="/ui/availability/{{ w.id }}/delete">
-        <button class="btn btn-danger btn-sm">حذف</button>
-      </form>
-    </div>
-    {% endfor %}
+<form method="post" action="/ui/availability/add" class="card stack" style="margin-block-start:14px" novalidate>
+  <fieldset class="f"><legend>روزها (چند روز را با هم انتخاب کنید)</legend>
+    <div class="row-wrap" style="margin-block-end:4px"><button type="button" class="btn btn-line btn-s" data-pick-days="all">همه روزها</button><button type="button" class="btn btn-line btn-s" data-pick-days="weekend">پنجشنبه و جمعه</button><button type="button" class="btn btn-line btn-s" data-pick-days="weekday">شنبه تا چهارشنبه</button></div>
+    <div class="days">{% for d in days %}{% set p = d|shamsi_parts %}<label class="opt"><input type="checkbox" name="date" value="{{ d.isoformat() }}" data-weekend="{{ '1' if p.is_weekend else '0' }}" {% if d.isoformat() in (form.date or []) %}checked{% endif %}><span style="align-items:center;min-width:78px;padding-inline:8px"><small>{{ p.relative }}</small><b class="num" style="font-size:1.5rem">{{ p.day }}</b><small>{{ p.month }}</small></span></label>{% endfor %}</div>
+    {{ ui.err(errors, 'date') }}</fieldset>
+  <div class="two">
+    <div class="f"><label for="start_hour">از ساعت</label><select class="in" id="start_hour" name="start_hour">{% for h in range(6, 24) %}<option value="{{ h }}" {% if (form.start_hour or '16') == h|string %}selected{% endif %}>{{ h|hour }}</option>{% endfor %}</select></div>
+    <div class="f"><label for="end_hour">تا ساعت</label><select class="in" id="end_hour" name="end_hour" {{ ui.bad(errors, 'end_hour') }}>{% for h in range(7, 25) %}<option value="{{ h }}" {% if (form.end_hour or '21') == h|string %}selected{% endif %}>{{ h|hour }}</option>{% endfor %}</select>{{ ui.err(errors, 'end_hour') }}</div>
   </div>
+  <button class="btn btn-w">ثبت زمان آزاد</button>
+</form>
+<section class="section"><h2>ثبت‌شده‌ها</h2>
+{% if by_day %}<div class="items" style="margin-block-start:14px">{% for d, ws in by_day.items() %}<div class="item" style="flex-wrap:wrap"><b class="grow" style="min-width:150px">{{ d|shamsi_date(true) }}</b><div class="row-wrap">{% for w in ws %}<form method="post" action="/ui/availability/{{ w.id }}/delete" data-confirm="این زمان آزاد حذف شود؟" data-confirm-text="رزروهایی که از قبل ثبت شده‌اند سر جایشان می‌مانند." data-confirm-ok="حذف" class="row" style="gap:4px"><span class="tag">{{ w.start_hour|hour }} تا {{ w.end_hour|hour }}</span><button class="btn btn-quiet btn-s">حذف<span class="sr"> {{ d|shamsi_date }} {{ w.start_hour|hour }}</span></button></form>{% endfor %}</div></div>{% endfor %}</div>
+{% else %}<p class="muted" style="margin-block-start:8px">هنوز زمانی ثبت نکرده‌اید؛ تا آن وقت بازیکن‌ها نمی‌توانند شما را رزرو کنند.</p>{% endif %}</section>
 {% endif %}
 {% endblock %}

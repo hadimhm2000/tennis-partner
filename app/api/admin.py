@@ -4,18 +4,17 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin
-from app.db import get_db
+from app.db import DbSession
 from app.models import Booking, PartnerProfile, Payment, SmsLog, User, WithdrawalRequest
 from app.schemas import WithdrawalActionIn
 from app.services import maintenance, wallet as wallet_service
-from app.services.errors import DomainError
 from app.utils.tz import format_shamsi_datetime
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 
 @router.get("/summary", summary="خلاصه عملیاتی و مالی سایت")
-def admin_summary(db: Session = Depends(get_db)):
+def admin_summary(db: Session = DbSession):
     maintenance.run_maintenance_safe(db)
     users_count = db.scalar(select(func.count(User.id))) or 0
     partners_count = db.scalar(select(func.count(PartnerProfile.id))) or 0
@@ -56,7 +55,7 @@ def admin_summary(db: Session = Depends(get_db)):
 
 
 @router.get("/sms", summary="آخرین پیامک‌های ارسالی")
-def admin_sms(db: Session = Depends(get_db)):
+def admin_sms(db: Session = DbSession):
     rows = db.scalars(select(SmsLog).order_by(SmsLog.id.desc()).limit(100))
     return [
         {
@@ -72,7 +71,7 @@ def admin_sms(db: Session = Depends(get_db)):
 
 
 @router.get("/withdrawals", summary="همه درخواست‌های برداشت")
-def admin_withdrawals(db: Session = Depends(get_db)):
+def admin_withdrawals(db: Session = DbSession):
     rows = db.scalars(select(WithdrawalRequest).order_by(WithdrawalRequest.id.desc()).limit(100))
     return [
         {
@@ -90,30 +89,26 @@ def admin_withdrawals(db: Session = Depends(get_db)):
 
 
 @router.post("/withdrawals/{wid}/settle", summary="تسویه برداشت")
-def settle_withdrawal(wid: int, payload: WithdrawalActionIn | None = None, db: Session = Depends(get_db)):
-    wr = db.get(WithdrawalRequest, wid)
-    if wr is None:
-        raise DomainError("درخواست برداشت پیدا نشد", 404)
+def settle_withdrawal(wid: int, payload: WithdrawalActionIn | None = None, db: Session = DbSession):
+    wr = wallet_service.lock_withdrawal(db, wid)
     wallet_service.settle_withdrawal(db, wr, (payload.note if payload else "") or "")
     return {"ok": True, "status": wr.status}
 
 
 @router.post("/withdrawals/{wid}/reject", summary="رد برداشت")
-def reject_withdrawal(wid: int, payload: WithdrawalActionIn | None = None, db: Session = Depends(get_db)):
-    wr = db.get(WithdrawalRequest, wid)
-    if wr is None:
-        raise DomainError("درخواست برداشت پیدا نشد", 404)
+def reject_withdrawal(wid: int, payload: WithdrawalActionIn | None = None, db: Session = DbSession):
+    wr = wallet_service.lock_withdrawal(db, wid)
     wallet_service.reject_withdrawal(db, wr, (payload.note if payload else "") or "")
     return {"ok": True, "status": wr.status}
 
 
 @router.post("/run-maintenance", summary="اجرای دستی انقضا و یادآوری‌ها")
-def run_maintenance(db: Session = Depends(get_db)):
+def run_maintenance(db: Session = DbSession):
     return maintenance.run_maintenance(db)
 
 
 @router.get("/payments", summary="آخرین پرداخت‌های درگاه")
-def admin_payments(db: Session = Depends(get_db)):
+def admin_payments(db: Session = DbSession):
     rows = db.scalars(select(Payment).order_by(Payment.id.desc()).limit(100))
     return [
         {

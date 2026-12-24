@@ -1,37 +1,15 @@
 {% extends "base.html" %}
-{% block title %}بسته‌های من — {{ app_name }}{% endblock %}
+{% block title %}بسته‌های جلسه‌ای — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold text-sand-900 mb-5">بسته‌های جلسه‌ای من</h1>
-{% if not packages %}
-  <div class="card p-10 text-center text-sand-500 font-bold">
-    بسته‌ای نخریده‌اید. از صفحه هر پارتنر می‌توانید بسته ۱۰ جلسه‌ای با ۱۰٪ تخفیف بخرید.
-    <div class="mt-4"><a href="/partners" class="btn btn-primary btn-sm">دیدن پارتنرها</a></div>
-  </div>
-{% endif %}
-<div class="grid md:grid-cols-2 gap-4">
-  {% for p in packages %}
-  <div class="card card-hover p-5">
-    <div class="flex justify-between items-start">
-      <div>
-        <div class="font-bold text-lg text-sand-900">{{ p.partner.user.full_name or 'پارتنر ' + p.partner_id|string }}</div>
-        <div class="text-sm text-sand-500 mt-1 font-bold">{{ fa_sport.get(p.partner.sport) }} • {{ p.partner.play_location }}</div>
-      </div>
-      <div class="text-left">
-        <div class="font-bold text-ball-700 text-lg">{{ p.price_per_session|toman }}</div>
-        <div class="text-xs text-sand-500 font-bold">هر جلسه</div>
-      </div>
-    </div>
-    <div class="mt-4">
-      <div class="flex justify-between text-sm mb-1.5 font-bold">
-        <span>جلسات باقی‌مانده: <b class="text-ball-700">{{ p.sessions_remaining }}</b> از {{ p.sessions_total }}</span>
-        <span class="text-sand-500 text-xs">{{ p.created_at|shamsi_date(False) }}</span>
-      </div>
-      <div class="meter" role="img" aria-label="{{ p.sessions_remaining }} از {{ p.sessions_total }} جلسه باقی‌مانده">
-        <span style="width: {{ (p.sessions_remaining * 100 / p.sessions_total)|round|int }}%"></span>
-      </div>
-    </div>
-    <p class="text-xs text-sand-500 mt-3 font-bold">هنگام رزرو با این پارتنر، قیمت جلسه به‌طور خودکار از اعتبار بسته مصرف می‌شود.</p>
-  </div>
-  {% endfor %}
+{{ ui.back('/me', 'حساب من') }}
+<h1>بسته‌های جلسه‌ای</h1>
+<div class="stack" style="margin-block-start:14px">
+{% for p in packages %}
+<div class="card stack-s"><div class="between"><h3>{{ p.partner.user.display_name }}</h3><span class="muted small">{{ fa_sport.get(p.partner.sport) }}</span></div>
+  <div class="between"><span><b class="num" style="font-size:1.5rem">{{ p.sessions_remaining|fa }}</b> جلسه از {{ p.sessions_total|fa }} مانده</span><span class="small muted">هر جلسه {{ p.price_per_session|toman }}</span></div>
+  <div class="meter" aria-hidden="true"><span style="width:{{ (p.sessions_remaining * 100 / p.sessions_total)|round|int }}%"></span></div>
+  {% if p.sessions_remaining %}<a href="/partners/{{ p.partner_id }}" class="btn btn-line" style="margin-block-start:8px">رزرو جلسه بعد</a>{% endif %}</div>
+{% else %}<div class="empty"><h3>بسته‌ای ندارید</h3><p>اگر با یک پارتنر منظم تمرین می‌کنید، بسته ۱۰ جلسه‌ای هر ساعت را ۱۰٪ ارزان‌تر می‌کند.</p><a href="/partners" class="btn">دیدن پارتنرها</a></div>{% endfor %}
 </div>
 {% endblock %}

@@ -1,4 +1,5 @@
 """اسکیماهای ورودی/خروجی API — اعتبارسنجی با پیام‌های فارسی."""
+import re
 from datetime import date, datetime
 from typing import Literal
 
@@ -20,7 +21,7 @@ class OTPRequestIn(BaseModel):
 
 
 class OTPVerifyIn(OTPRequestIn):
-    code: str = Field(..., min_length=4, max_length=8)
+    code: str = Field(..., min_length=4, max_length=12)
 
 
 SHEBA_PATTERN = "IR[0-9]{24}"
@@ -30,13 +31,17 @@ def normalize_sheba(raw: str) -> str:
     """نرمال‌سازی شبا: حذف فاصله، یکسان‌سازی IR — معتبر: IR + ۲۴ رقم."""
     from app.services.errors import DomainError
 
-    value = "".join((raw or "").split()).upper()
+    from app.security import latin_digits
+
+    value = latin_digits(raw).upper()
     if not value:
         raise DomainError("شماره شبا را وارد کنید (IR و سپس ۲۴ رقم)")
     if not value.startswith("IR"):
         value = "IR" + value.lstrip("irIr")
-    if len(value) != 26 or not value[2:].isdigit():
-        raise DomainError("شماره شبا معتبر نیست — باید IR به‌همراه ۲۴ رقم باشد")
+    if not re.fullmatch(SHEBA_PATTERN, value):
+        raise DomainError("شماره شبا باید ۲۴ رقم بعد از IR داشته باشد")
+    if int(value[4:] + "1827" + value[2:4]) % 97 != 1:  # رقم کنترل استاندارد IBAN (IR = 1827)
+        raise DomainError("شماره شبا درست نیست؛ یکی از رقم‌ها اشتباه وارد شده است")
     return value
 
 

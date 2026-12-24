@@ -3,12 +3,12 @@
 برای هر پارتنر: ردیف هر رزروِ دارای جریان مالی (قیمت > ۰) با قیمت، کارمزد،
 جریمه و خالص دریافتی، به‌همراه جمع‌ها، موجودی کیف پول و مبلغ در انتظار واریز.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
 
-from app.models import Booking, LedgerEntry, PartnerProfile, User, Wallet
+from app.models import Booking, LedgerEntry, PartnerProfile, User
 from app.services import wallet as wallet_service
 from app.utils.tz import format_shamsi_datetime
 
@@ -33,6 +33,7 @@ STATUS_FA = {
     "done": "انجام‌شده",
     "cancelled_by_requester": "لغو توسط بازیکن",
     "cancelled_by_partner": "لغو توسط شما",
+    "cancelled_by_admin": "لغو توسط مدیر سایت",
     "expired": "منقضی‌شده",
 }
 
@@ -49,10 +50,18 @@ def partner_accounting(db: Session, user: User) -> dict:
         db.scalars(
             select(Booking)
             .where(Booking.partner_id == partner.id, Booking.price > 0)
+            .options(selectinload(Booking.requester))
             .order_by(Booking.start_at.desc())
             .limit(200)
         )
     )
+
+    wallet = wallet_service.ensure_wallet(db, user)
+    penalties = dict(db.execute(
+        select(LedgerEntry.booking_id, func.sum(LedgerEntry.amount))
+        .where(LedgerEntry.wallet_id == wallet.id, LedgerEntry.entry_type == "penalty")
+        .group_by(LedgerEntry.booking_id)
+    ).all())
 
     rows: list[AccountingRow] = []
     totals = {"price": 0, "commission": 0, "penalty": 0, "net": 0}
@@ -60,18 +69,7 @@ def partner_accounting(db: Session, user: User) -> dict:
 
     for b in bookings:
         # جریمه‌های این رزرو روی کیف پول پارتنر
-        penalty_entries = list(
-            db.scalars(
-                select(LedgerEntry).where(
-                    LedgerEntry.booking_id == b.id, LedgerEntry.entry_type == "penalty"
-                )
-            )
-        )
-        partner_penalty = sum(
-            e.amount
-            for e in penalty_entries
-            if e.wallet_id == (wallet_service.ensure_wallet(db, b.partner.user).id)
-        )
+        partner_penalty = int(penalties.get(b.id, 0))
         if b.status == "done":
             net = b.price - b.commission_partner
         else:
@@ -85,7 +83,7 @@ def partner_accounting(db: Session, user: User) -> dict:
             net=net,
             status=b.status,
             status_fa=STATUS_FA.get(b.status, b.status),
-            player=b.requester.full_name or b.requester.mobile,
+            player=b.requester.display_name,
         )
         rows.append(row)
         totals["price"] += b.price if b.status == "done" else 0
@@ -95,7 +93,6 @@ def partner_accounting(db: Session, user: User) -> dict:
         if b.status == "accepted":
             pending_payout += b.price - b.commission_partner
 
-    wallet = wallet_service.ensure_wallet(db, user)
     return {
         "is_partner": True,
         "rows": rows,

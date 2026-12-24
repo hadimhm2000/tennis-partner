@@ -6,20 +6,26 @@
 - به‌صورت تنبل هنگام باز شدن صفحات رزروها/جست‌وجو (در توسعه بدون Redis)
 - دستی توسط ادمین
 """
+import logging
 from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import Booking, utcnow
+from app.models import Booking
 from app.services import booking as booking_service
-from app.services import notifications
+from app.services import notifications, payments
 from app.utils.tz import utcnow as now_fn
 
+logger = logging.getLogger(__name__)
 
-def run_maintenance(db: Session) -> dict:
-    """انقضای درخواست‌های بی‌پاسخ + ارسال یادآوری‌ها؛ خروجی برای گزارش ادمین."""
+
+def run_maintenance(db: Session, reconcile: bool = True) -> dict:
+    """انقضای درخواست‌های بی‌پاسخ + ارسال یادآوری‌ها؛ خروجی برای گزارش ادمین.
+
+    reconcile=False: بدون تماس با درگاه، تا باز شدن صفحه منتظر شبکه نماند.
+    """
     settings = get_settings()
     now = now_fn()
     expired_count = 0
@@ -34,6 +40,8 @@ def run_maintenance(db: Session) -> dict:
                 (Booking.start_at <= now)
                 | (Booking.created_at <= now - timedelta(hours=settings.booking_expiry_hours)),
             )
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
         )
     )
     for booking in stale:
@@ -51,6 +59,8 @@ def run_maintenance(db: Session) -> dict:
                 Booking.start_at > window_start,
                 Booking.start_at <= window_end,
             )
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
         )
     )
     for booking in due:
@@ -67,23 +77,35 @@ def run_maintenance(db: Session) -> dict:
                 Booking.status == "accepted",
                 Booking.start_at <= finished_before,
             )
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
         )
     )
     for booking in finished:
         booking_service.auto_complete_booking(db, booking)
         completed_count += 1
 
+    # ۴) پرداخت‌هایی که کاربر انجام داده ولی تأییدشان نیمه‌کاره مانده است
+    reconciled = payments.reconcile_pending(db) if reconcile else 0
+
     return {
         "expired": expired_count,
         "reminders_sent": reminder_count,
         "auto_completed": completed_count,
+        "payments_reconciled": reconciled,
     }
 
 
 def run_maintenance_safe(db: Session) -> dict:
-    """نسخهٔ مقاوم برای فراخوانی تنبل در مسیر درخواست‌ها — خطای دیتابیس را نمی‌شکند."""
+    """نسخهٔ مقاوم برای فراخوانی تنبل در مسیر درخواست‌ها — خطای دیتابیس را نمی‌شکند.
+
+    وقتی Celery فعال است همین کار هر ۵ دقیقه جداگانه انجام می‌شود و صفحه‌ها بیهوده سنگین نمی‌شوند.
+    """
+    if get_settings().use_celery:
+        return {"expired": 0, "reminders_sent": 0, "auto_completed": 0}
     try:
-        return run_maintenance(db)
+        return run_maintenance(db, reconcile=False)
     except Exception:
+        logger.exception("run_maintenance failed")
         db.rollback()
         return {"expired": 0, "reminders_sent": 0, "auto_completed": 0, "error": True}

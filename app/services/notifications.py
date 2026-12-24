@@ -4,13 +4,18 @@
 بتوان کل جریان را تست کرد (بخش ۲ سند: کاوه‌نگار یا ملی‌پیامک — قالب OTP باید تأییدشده باشد).
 اگر USE_CELERY فعال باشد ارسال به صف Redis می‌رود؛ وگرنه همزمان انجام می‌شود.
 """
+import logging
+
 import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.db import after_commit
 from app.models import SiteNotification, SmsLog
 from app.services.errors import DomainError
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------- اعلان درون‌سایتی
@@ -76,32 +81,44 @@ def mark_all_read(db: Session, user_id: int) -> None:
         n.read_at = utcnow()
 
 
-def mark_read(db: Session, user_id: int, notification_id: int) -> None:
+def open_notification(db: Session, user_id: int, notification_id: int) -> str:
+    """اعلان را خوانده‌شده می‌کند و مقصد آن را برمی‌گرداند."""
     from app.models import utcnow
 
     n = db.get(SiteNotification, notification_id)
-    if n is not None and n.user_id == user_id and n.read_at is None:
+    if n is None or n.user_id != user_id:
+        raise DomainError("این اعلان پیدا نشد", 404)
+    if n.read_at is None:
         n.read_at = utcnow()
+    return n.link or "/bookings"
 
 
-def send_sms(db: Session, recipient: str, body: str) -> SmsLog:
-    """ثبت پیامک در SmsLog و ارسال (یا صف کردن) آن."""
+def send_sms(db: Session, recipient: str, body: str, log_body: str | None = None) -> SmsLog:
+    """ثبت پیامک در SmsLog و ارسال (یا صف کردن) آن.
+
+    log_body: متنی که ذخیره می‌شود؛ برای پیامک‌های محرمانه (کد ورود) نسخه پوشیده.
+    """
     settings = get_settings()
-    sms = SmsLog(recipient=recipient, body=body, status="queued")
+    sms = SmsLog(recipient=recipient, body=log_body or body, status="queued")
     db.add(sms)
     db.flush()  # برای گرفتن id پیش از ارسال به صف
 
     if settings.use_celery:
         from app.workers.tasks import send_sms_task
 
-        send_sms_task.delay(sms.id)
+        # صف فقط بعد از commit: کارگر نباید زودتر از ذخیره شدن رکورد سراغش برود
+        sms_id = sms.id
+        after_commit(db, lambda: send_sms_task.delay(sms_id, body))
     else:
-        _deliver(sms)
+        _deliver(sms, body)
     return sms
 
 
-def _deliver(sms: SmsLog) -> None:
-    """ارسال واقعی از طریق ارائه‌دهنده انتخابی — مستقیم روی رکورد تأثیر می‌گذارد."""
+def _deliver(sms: SmsLog, body: str) -> None:
+    """ارسال واقعی از طریق ارائه‌دهنده انتخابی — نتیجه در وضعیت رکورد می‌نشیند.
+
+    خطای پنل پیامک یا شبکه هیچ‌وقت جریان اصلی (پذیرش رزرو، تسویه، ...) را متوقف نمی‌کند.
+    """
     settings = get_settings()
     provider = settings.sms_provider
     if provider == "console":
@@ -109,25 +126,22 @@ def _deliver(sms: SmsLog) -> None:
         return
     try:
         if provider == "kavenegar":
-            _send_kavenegar(settings, sms)
+            _send_kavenegar(settings, sms, body)
         elif provider == "melipayamak":
-            _send_melipayamak(settings, sms)
+            _send_melipayamak(settings, sms, body)
         else:
             raise DomainError(f"ارائه‌دهنده پیامک ناشناخته: {provider}")
         sms.status = "sent"
-    except DomainError:
-        sms.status = "failed"
-        raise
     except Exception:
-        # خطای شبکه یا پنل نباید جریان اصلی کاربر را قطع کند
+        logger.exception("sms delivery failed (id=%s, provider=%s)", sms.id, provider)
         sms.status = "failed"
 
 
-def _send_kavenegar(settings, sms: SmsLog) -> None:
+def _send_kavenegar(settings, sms: SmsLog, body: str) -> None:
     if not settings.kavenegar_api_key:
         raise DomainError("کلید API کاوه‌نگار تنظیم نشده است")
     url = f"https://api.kavenegar.com/v1/{settings.kavenegar_api_key}/sms/send.json"
-    params = {"receptor": sms.recipient, "message": sms.body}
+    params = {"receptor": sms.recipient, "message": body}
     if settings.kavenegar_sender:
         params["sender"] = settings.kavenegar_sender
     with httpx.Client(timeout=10) as client:
@@ -140,7 +154,7 @@ def _send_kavenegar(settings, sms: SmsLog) -> None:
         sms.provider_ref = str(entries[0].get("messageid", "") or "")
 
 
-def _send_melipayamak(settings, sms: SmsLog) -> None:
+def _send_melipayamak(settings, sms: SmsLog, body: str) -> None:
     if not (settings.melipayamak_username and settings.melipayamak_password):
         raise DomainError("نام کاربری/رمز ملی‌پیامک تنظیم نشده است")
     url = "https://rest.payamak-panel.com/api/SendSMS/SendSMS"
@@ -149,7 +163,7 @@ def _send_melipayamak(settings, sms: SmsLog) -> None:
         "password": settings.melipayamak_password,
         "to": sms.recipient,
         "from": settings.melipayamak_sender,
-        "text": sms.body,
+        "text": body,
     }
     with httpx.Client(timeout=10) as client:
         resp = client.post(url, json=payload)
@@ -167,8 +181,8 @@ def notify_booking_event(db: Session, event: str, booking) -> None:
     from app.utils.tz import format_shamsi_datetime
 
     when = format_shamsi_datetime(booking.start_at)
-    requester_name = booking.requester.full_name or booking.requester.mobile
-    partner_name = booking.partner.user.full_name or booking.partner.user.mobile
+    requester_name = booking.requester.display_name
+    partner_name = booking.partner.user.display_name
     texts = {
         "request": (
             f"درخواست بازی جدید از {requester_name} برای {when} ثبت شد. "
@@ -184,7 +198,7 @@ def notify_booking_event(db: Session, event: str, booking) -> None:
         "expired": (
             f"درخواست بازی {when} بی‌پاسخ ماند و منقضی شد؛ مبلغ کامل به کیف پول بازگشت."
         ),
-        "reminder": (f"یادآوری: بازی تنیس شما {when} — چند ساعت آینده است."),
+        "reminder": (f"یادآوری: بازی شما {when} است."),
     }
     recipients = {
         "request": [booking.partner.user],
@@ -207,12 +221,13 @@ def notify_booking_event(db: Session, event: str, booking) -> None:
         "cancel": f"بازی {when} لغو شد",
         "complete": f"بازی {when} انجام شد",
         "expired": f"درخواست بازی {when} منقضی شد",
+        "reminder": f"یادآوری بازی {when}",
     }
     if event in notif_titles:
         for u in recipients[event]:
             push_site_notification(
                 db, u, event if event != "reminder" else "info",
-                notif_titles[event], body, link="/bookings", booking=booking,
+                notif_titles[event], body, link=f"/bookings/{booking.id}", booking=booking,
             )
 
     for user in recipients[event]:

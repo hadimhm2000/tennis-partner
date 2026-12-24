@@ -3,7 +3,13 @@ __pycache__/
 .pytest_cache/
 .env
 *.db
+*.db-wal
+*.db-shm
 *.sqlite3
 backups/
 nohup.out
 .venv/
+windows/setyar-service.exe
+windows/logs/
+windows/*.log
+windows/*.wrapper.log

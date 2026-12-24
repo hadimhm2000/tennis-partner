@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}ساختن بازی رایگان — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{{ ui.back('/doubles', 'هم‌بازی رایگان') }}
+<h1>ساختن بازی رایگان</h1>
+<form method="post" action="/ui/doubles/create" class="card stack" style="gap:24px;margin-block-start:16px" id="new-match">
+  <fieldset class="f"><legend>رشته</legend>
+    <div class="opts opts-even">{% for key, label in fa_sport.items() %}{{ ui.opt('sport', key, label, checked=(form.sport or 'tennis') == key) }}{% endfor %}</div>{{ ui.err(errors, 'sport') }}</fieldset>
+
+  <fieldset class="f"><legend>چند نفره؟</legend>
+    <div class="opts opts-even">{{ ui.opt('match_type', 'doubles', 'دوبل', checked=(form.match_type or 'doubles') == 'doubles', small='چهار نفر') }}{{ ui.opt('match_type', 'singles', 'تکی', checked=form.match_type == 'singles', small='دو نفر') }}</div></fieldset>
+
+  <fieldset class="f only-doubles"><legend>چند هم‌بازی کم دارید؟</legend>
+    <div class="opts">{% for n in [1, 2, 3] %}{{ ui.opt('players_needed', n, n|fa ~ ' نفر', checked=(form.players_needed or '1') == n|string) }}{% endfor %}</div>{{ ui.err(errors, 'players_needed') }}</fieldset>
+
+  <fieldset class="f"><legend>روز</legend>
+    <div class="days">{% for d in days %}{% set p = d|shamsi_parts %}
+      <label class="opt"><input type="radio" name="date" value="{{ d.isoformat() }}" {% if (form.date or days[1].isoformat()) == d.isoformat() %}checked{% endif %}><span style="align-items:center;min-width:78px;padding-inline:8px"><small>{{ p.relative }}</small><b class="num" style="font-size:1.5rem">{{ p.day }}</b><small>{{ p.month }}</small></span></label>{% endfor %}</div>
+    {{ ui.err(errors, 'date') }}</fieldset>
+
+  <div class="two">
+    <div class="f"><label for="start_hour">ساعت شروع</label>
+      <select class="in" id="start_hour" name="start_hour" {{ ui.bad(errors, 'start_hour') }}>{% for h in range(6, 24) %}<option value="{{ h }}" {% if (form.start_hour or '17') == h|string %}selected{% endif %}>{{ h|hour }}</option>{% endfor %}</select>{{ ui.err(errors, 'start_hour') }}</div>
+    <div class="f"><label for="level">سطح هم‌بازی</label>
+      <select class="in" id="level" name="level">{% for key, label in fa_level.items() %}<option value="{{ key }}" {% if (form.level or 'intermediate') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{{ ui.err(errors, 'level') }}</div>
+    <div class="f full"><label for="location">محل بازی</label>
+      <input class="in" id="location" name="location" maxlength="120" required value="{{ form.location if form.location is defined else '' }}" placeholder="نام باشگاه یا نشانی زمین" {{ ui.bad(errors, 'location') }}>{{ ui.err(errors, 'location') }}</div>
+    <div class="f full"><label for="note">یادداشت (اختیاری)</label>
+      <input class="in" id="note" name="note" maxlength="500" value="{{ form.note or '' }}" placeholder="مثلاً: زمین رزرو شده، راکت اضافه دارم" {{ ui.bad(errors, 'note') }}>{{ ui.err(errors, 'note') }}</div>
+  </div>
+  <button class="btn btn-w">ساختن بازی</button>
+</form>
+{% endblock %}
