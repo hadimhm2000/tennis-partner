@@ -34,6 +34,14 @@ def local_date_hour_to_utc(d: date, hour: int) -> datetime:
     return local.astimezone(timezone.utc).replace(tzinfo=None)
 
 
+FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+
+
+def fa_hour(hour: int) -> str:
+    """۱۷ → «۱۷:۰۰»"""
+    return f"{int(hour)}:00".translate(FA_DIGITS)
+
+
 FA_MONTHS = [
     "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
     "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
@@ -50,13 +58,26 @@ def format_shamsi_date(d: date | datetime, with_weekday: bool = True) -> str:
     """«سه‌شنبه ۱۴ آبان ۱۴۰۳»"""
     j = to_jalali(d)
     wd = FA_WEEKDAYS[j.weekday()] + " " if with_weekday else ""
-    return f"{wd}{j.day} {FA_MONTHS[j.month - 1]} {j.year}"
+    return f"{wd}{j.day} {FA_MONTHS[j.month - 1]} {j.year}".translate(FA_DIGITS)
+
+
+def shamsi_parts(d: date) -> dict:
+    """اجزای تاریخ برای نوار روزها: نام روز، شماره، ماه و نسبت به امروز."""
+    j = to_jalali(d)
+    delta = (d - tehran_now().date()).days
+    return {
+        "weekday": FA_WEEKDAYS[j.weekday()],
+        "day": str(j.day).translate(FA_DIGITS),
+        "month": FA_MONTHS[j.month - 1],
+        "relative": {0: "امروز", 1: "فردا"}.get(delta, FA_WEEKDAYS[j.weekday()]),
+        "is_weekend": j.weekday() >= 5,
+    }
 
 
 def format_shamsi_datetime(dt_utc: datetime) -> str:
     """«سه‌شنبه ۱۴ آبان ۱۴۰۳، ساعت ۱۷» — ورودی UTC."""
     local = naive_utc_to_tehran(dt_utc)
-    return f"{format_shamsi_date(local)}، ساعت {local.hour:02d}"
+    return f"{format_shamsi_date(local)}، ساعت {fa_hour(local.hour)}"
 
 
 def parse_date_or_none(s: str | None) -> date | None:

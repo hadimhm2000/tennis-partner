@@ -1,98 +1,34 @@
 {% extends "base.html" %}
 {% block title %}کیف پول — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold text-sand-900 mb-5">کیف پول من</h1>
+{{ ui.back('/me', 'حساب من') }}
+<div class="wallet"><h1 style="font-size:1.1rem;font-family:inherit;font-weight:700">موجودی کیف پول</h1><div class="num">{{ wallet.balance|toman }}</div>
+  {% if wallet.balance < 0 %}<p class="muted">موجودی به‌خاطر جریمه لغو منفی است و از درآمد یا شارژ بعدی جبران می‌شود.</p>{% endif %}</div>
 
-<div class="grid md:grid-cols-2 gap-4 mb-6">
-  <div class="stat-card">
-    <div class="text-sand-500 text-sm font-bold relative">موجودی فعلی</div>
-    <div class="text-3xl font-bold text-sand-900 mt-2 relative">{{ wallet.balance|toman }}</div>
-    <div class="text-xs text-sand-500 mt-3 font-bold relative">
-      {% if has_sheba %}
-        برداشت‌ها به شبای ثبت‌شده (<span dir="ltr">{{ mask_sheba(sheba_masked) }}</span>) واریز می‌شود —
-        <a href="/me/profile" class="underline text-ball-700">ویرایش</a>
-      {% else %}
-        برای برداشت، ابتدا <a href="/me/profile" class="underline text-ball-700 font-bold">شماره شبا را در پروفایل ثبت کنید</a>
-      {% endif %}
-    </div>
-  </div>
-  <div class="card p-6">
-    <form method="post" action="/ui/topup" class="space-y-3">
-      <label class="block text-sm font-bold">شارژ از درگاه پرداخت
-        <input name="amount" inputmode="numeric" placeholder="مبلغ به تومان (حداقل ۲۰٬۰۰۰)"
-               class="field mt-1.5" dir="ltr" required>
-      </label>
-      <div class="flex gap-2 text-xs font-bold">
-        <button type="button" onclick="this.form.amount.value=100000" class="btn btn-soft btn-sm">۱۰۰ هزار</button>
-        <button type="button" onclick="this.form.amount.value=200000" class="btn btn-soft btn-sm">۲۰۰ هزار</button>
-        <button type="button" onclick="this.form.amount.value=500000" class="btn btn-soft btn-sm">۵۰۰ هزار</button>
-      </div>
-      <button class="btn btn-primary w-full py-3.5">پرداخت و شارژ</button>
-    </form>
-  </div>
-</div>
+<form method="post" action="/ui/topup" class="card stack" style="margin-block-start:16px" novalidate>
+  <h2>شارژ کیف پول</h2>
+  <div class="f"><label for="topup">مبلغ</label><div class="unit"><input class="in" id="topup" name="amount" inputmode="numeric" data-money required value="{{ form.topup or '' }}" {{ ui.bad(errors, 'topup', true) }}><span>تومان</span></div>
+    <p class="hint" id="hint-topup">کمترین مبلغ {{ min_topup|toman }}</p>{{ ui.err(errors, 'topup') }}</div>
+  <div class="row-wrap">{% for a in [200000, 500000, 1000000] %}<button type="button" class="btn btn-line btn-s" data-fill="#topup" value="{{ a }}">{{ a|toman }}</button>{% endfor %}</div>
+  <button class="btn btn-w">رفتن به درگاه پرداخت</button>
+</form>
 
-<div class="grid md:grid-cols-2 gap-4 mb-6">
-  <div class="card p-6">
-    <h2 class="font-bold mb-2">درخواست برداشت</h2>
-    <p class="text-xs text-sand-500 mb-4 font-bold">
-      برداشت پس از بررسی ادمین به حساب بانکی (شبای پروفایل) واریز می‌شود.
-      {% if not has_sheba %}<span class="text-rose-700">شبای شما ثبت نشده است.</span>{% endif %}
-    </p>
-    <form method="post" action="/ui/withdraw" class="flex gap-2">
-      <input name="amount" inputmode="numeric" placeholder="مبلغ به تومان" class="field flex-1" dir="ltr" required>
-      <button class="btn btn-outline">ثبت درخواست</button>
-    </form>
-    {% if withdrawals %}
-    <table class="data-table w-full text-sm mt-4">
-      <tr class="text-sand-500 text-xs"><th class="text-right py-1">مبلغ</th><th class="text-right">وضعیت</th><th class="text-right">شبا</th></tr>
-      {% for w in withdrawals %}
-      <tr class="border-t border-sand-100">
-        <td class="py-1.5 font-bold">{{ w.amount|toman }}</td>
-        <td>{{ fa_withdrawal_status.get(w.status, w.status) }}</td>
-        <td class="text-sand-500 text-xs" dir="ltr">{{ mask_sheba(w.sheba) if w.sheba else '—' }}</td>
-      </tr>
-      {% endfor %}
-    </table>
-    {% endif %}
-  </div>
-  <div class="card p-6">
-    <h2 class="font-bold mb-2">پرداخت‌های درگاه</h2>
-    {% if not payments %}<p class="text-sm text-sand-500 font-bold">پرداختی ثبت نشده است.</p>{% endif %}
-    <table class="data-table w-full text-sm">
-      {% for p in payments %}
-      <tr class="border-t border-sand-100 first:border-0">
-        <td class="py-1.5 font-bold">{{ p.amount|toman }}</td>
-        <td>
-          {% if p.purpose == 'booking' %}<span class="badge badge-ball">رزرو بازی</span>
-          {% elif p.purpose == 'package' %}<span class="badge badge-sky">خرید بسته</span>
-          {% else %}<span class="badge badge-stone">شارژ کیف پول</span>{% endif %}
-          <span class="{{ 'text-ball-700 font-bold' if p.status=='paid' else ('text-rose-700' if p.status=='failed' else 'text-sand-500') }}">
-            {{ fa_payment_status.get(p.status, p.status) }}
-          </span>
-        </td>
-        <td class="text-sand-500 text-xs">{{ p.created_at|shamsi_date(False) }}</td>
-      </tr>
-      {% endfor %}
-    </table>
-  </div>
-</div>
+<form method="post" action="/ui/withdraw" class="card stack" style="margin-block-start:16px" novalidate>
+  <h2>برداشت</h2>
+  {% if user.sheba %}
+  <p class="small">واریز به شبا <b class="nowrap" dir="ltr">{{ mask_sheba(user.sheba)|fa }}</b>، پس از تأیید مدیر. <a href="/me/profile#sheba">تغییر شبا</a></p>
+  <div class="f"><label for="withdraw">مبلغ</label><div class="unit"><input class="in" id="withdraw" name="amount" inputmode="numeric" data-money required value="{{ form.withdraw or '' }}" {{ ui.bad(errors, 'withdraw', true) }}><span>تومان</span></div>
+    <p class="hint" id="hint-withdraw">کمترین مبلغ {{ min_withdraw|toman }}. مبلغ همین حالا از موجودی کنار می‌رود.</p>{{ ui.err(errors, 'withdraw') }}</div>
+  <button class="btn btn-line btn-w">ثبت درخواست برداشت</button>
+  {% else %}<p>برای برداشت، اول شماره شبا را در پروفایل ثبت کنید.</p><a href="/me/profile#sheba" class="btn btn-line">ثبت شبا</a>{% endif %}
+  {% if withdrawals %}<dl class="bill small">{% for w in withdrawals %}<div><dt>{{ w.created_at|tehran|shamsi_date(false) }}، {{ fa_withdrawal_status.get(w.status) }}{% if w.status == 'rejected' and w.note %}: {{ w.note|fa }}{% endif %}</dt><dd>{{ w.amount|toman }}</dd></div>{% endfor %}</dl>{% endif %}
+</form>
 
-<div class="card p-6">
-  <h2 class="font-bold mb-3">دفتر کل (آخرین حرکت‌ها)</h2>
-  {% if not entries %}<p class="text-sm text-sand-500 font-bold">حرکتی ثبت نشده است.</p>{% endif %}
-  <div class="overflow-x-auto">
-  <table class="data-table w-full text-sm min-w-[560px]">
-    <tr class="text-sand-500 text-xs"><th class="text-right py-1">زمان</th><th class="text-right">نوع</th><th class="text-right">مبلغ</th><th class="text-right">توضیح</th></tr>
-    {% for e in entries %}
-    <tr class="border-t border-sand-100">
-      <td class="py-2 whitespace-nowrap font-bold">{{ e.created_at|shamsi_datetime }}</td>
-      <td><span class="badge badge-stone">{{ fa_entry_type.get(e.entry_type, e.entry_type) }}</span></td>
-      <td class="font-bold whitespace-nowrap {{ 'text-ball-700' if e.amount > 0 else 'text-rose-700' }}">{{ e.amount|signed_toman }}</td>
-      <td class="text-sand-500">{{ e.description }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  </div>
-</div>
+<section class="section"><h2>گردش حساب</h2>
+{% if entries %}<div class="items" style="margin-block-start:14px">{% for e in entries %}<div class="item"><span class="grow"><span class="between"><b>{{ fa_entry_type.get(e.entry_type) }}</b><b class="nowrap {{ 'pos' if e.amount > 0 else 'neg' }}" >{{ e.amount|signed_toman }}</b></span><span class="small muted" style="display:block">{{ e.description|fa }}</span><span class="small muted">{{ e.created_at|shamsi_datetime }}</span></span></div>{% endfor %}</div>
+{% else %}<p class="muted" style="margin-block-start:8px">هنوز پولی جابه‌جا نشده است.</p>{% endif %}</section>
+
+{% set open_payments = payments|rejectattr('status', 'equalto', 'paid')|list %}
+{% if open_payments %}<section class="section"><h2>پرداخت‌های ناتمام</h2><div class="items" style="margin-block-start:14px">{% for p in open_payments %}<div class="item between"><span>{{ p.created_at|shamsi_datetime }}</span><span class="tag tag-{{ 'wait' if p.status == 'pending' else 'bad' }}">{{ fa_payment_status.get(p.status) }}</span><b class="nowrap">{{ p.amount|toman }}</b></div>{% endfor %}</div></section>{% endif %}
 {% endblock %}

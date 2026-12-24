@@ -3,6 +3,8 @@ __pycache__/
 .pytest_cache/
 .env
 *.db
+*.db-wal
+*.db-shm
 *.sqlite3
 backups/
 nohup.out

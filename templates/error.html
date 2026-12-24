@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block flash %}{% endblock %}
+{% block content %}
+<div class="empty" style="margin-block-start:24px">{{ ui.court('tennis', 'singles', 1) }}
+  <h1>{{ title }}</h1><p>{{ message|fa }}</p>
+  <div class="row-wrap" style="justify-content:center"><a href="/" class="btn">رفتن به خانه</a></div>
+</div>
+{% endblock %}

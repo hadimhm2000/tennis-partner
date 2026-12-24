@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}لغو رزرو {{ b.id|fa }} — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{{ ui.back('/bookings/' ~ b.id, 'برگشت به رزرو') }}
+<h1>این رزرو لغو شود؟</h1>
+<p class="muted">{{ b.start_at|shamsi_datetime }}، با {{ b.requester.display_name if initiator == 'partner' else b.partner.user.display_name }}</p>
+<form method="post" action="/ui/bookings/{{ b.id }}/cancel" class="card stack" style="margin-block-start:16px">
+  {% if q.kind == 'free' %}<p>این بازی رایگان است و لغو آن هزینه‌ای ندارد.</p>
+  {% elif initiator == 'partner' %}
+    {% if q.kind == 'late' %}<div class="flash flash-err" style="margin:0">کمتر از ۲۴ ساعت به بازی مانده است. {{ q.penalty|toman }} جریمه از کیف پول شما کم می‌شود و به بازیکن می‌رسد.</div>
+    {% else %}<p>بدون جریمه لغو می‌شود. {{ q.refund|toman }} به بازیکن برمی‌گردد.</p>{% endif %}
+  {% else %}
+    <dl class="bill">
+      <div><dt>{{ 'پرداخت بازیکن' if initiator == 'admin' else 'پرداخت شما' }}</dt><dd>{{ q.paid|toman }}{% if b.package_id %} و یک جلسه از بسته{% endif %}</dd></div>
+      {% if q.kind != 'full' %}<div><dt>کارمزد سایت که برنمی‌گردد (۱۵٪)</dt><dd class="neg">{{ q.fee_lost|toman }}</dd></div>{% endif %}
+      {% if q.penalty %}<div><dt>جریمه لغو دیرهنگام، سهم پارتنر</dt><dd class="neg">{{ q.penalty|toman }}</dd></div>{% endif %}
+      <div class="total"><dt>برمی‌گردد به کیف پول</dt><dd>{{ q.refund|toman }}</dd></div>
+    </dl>
+    {% if q.session_back %}<p class="small">جلسه هم به بسته شما برمی‌گردد.</p>{% endif %}
+    {% if initiator == 'admin' %}<p class="small">لغو توسط مدیر برای هیچ طرفی جریمه ندارد.</p>{% endif %}
+  {% endif %}
+  <div class="f"><label for="reason">دلیل لغو (اختیاری)</label><input class="in" id="reason" name="reason" maxlength="500"><p class="hint">طرف مقابل این متن را می‌بیند.</p></div>
+  <div class="two"><button class="btn btn-danger">لغو رزرو</button><a href="/bookings/{{ b.id }}" class="btn btn-line">نگه داشتن رزرو</a></div>
+</form>
+{% endblock %}

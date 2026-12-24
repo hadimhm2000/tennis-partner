@@ -1,11 +1,15 @@
 """پیکربندی برنامه — همه تنظیمات از متغیرهای محیطی یا فایل .env با پیشوند APP_ خوانده می‌شوند."""
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="APP_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_prefix="APP_", extra="ignore",
+        hide_input_in_errors=True,  # رمزها در لاگ خطای راه‌اندازی چاپ نشوند
+    )
 
     # عمومی
     app_name: str = "ست یار"
@@ -26,6 +30,7 @@ class Settings(BaseSettings):
     otp_max_attempts: int = 5            # بیشترین تلاش برای هر کد
     otp_request_cooldown_seconds: int = 60  # فاصله حداقلی بین دو درخواست کد
     otp_hourly_limit: int = 5            # بیشترین درخواست کد در ساعت برای هر شماره
+    otp_ip_hourly_limit: int = 40        # بیشترین درخواست کد در ساعت از هر شبکه (اپراتورها IP مشترک دارند)
 
     # پیامک: console | kavenegar | melipayamak
     sms_provider: str = "console"
@@ -55,6 +60,34 @@ class Settings(BaseSettings):
 
     # حالت توسعه: کد OTP در پاسخ API و صفحه ورود نشان داده می‌شود — در تولید حتماً False
     dev_mode: bool = True
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
+
+    @model_validator(mode="after")
+    def _refuse_unsafe_production(self):
+        """برنامه در تولید با تنظیمات ناامن اصلاً بالا نمی‌آید — بهتر از کیف پول رایگان برای همه."""
+        if not self.is_production:
+            return self
+        problems = []
+        if self.jwt_secret.startswith("CHANGE-ME") or len(self.jwt_secret) < 32:
+            problems.append("APP_JWT_SECRET باید رشته تصادفی و دست‌کم ۳۲ نویسه باشد")
+        if self.dev_mode:
+            problems.append("APP_DEV_MODE باید false باشد (وگرنه کد ورود به همه نشان داده می‌شود)")
+        if self.payment_provider == "mock":
+            problems.append("APP_PAYMENT_PROVIDER=mock در تولید یعنی شارژ رایگان؛ zarinpal بگذارید")
+        if self.payment_provider == "zarinpal" and not self.zarinpal_merchant_id:
+            problems.append("APP_ZARINPAL_MERCHANT_ID خالی است")
+        if self.payment_provider == "zarinpal" and self.zarinpal_sandbox:
+            problems.append("APP_ZARINPAL_SANDBOX باید false باشد")
+        if self.sms_provider == "console":
+            problems.append("APP_SMS_PROVIDER باید kavenegar یا melipayamak باشد")
+        if not self.base_url.startswith("https://"):
+            problems.append("APP_BASE_URL باید با https:// شروع شود (کوکی ورود فقط روی HTTPS کار می‌کند)")
+        if problems:
+            raise ValueError("تنظیمات تولید ناامن است:\n- " + "\n- ".join(problems))
+        return self
 
 
 @lru_cache

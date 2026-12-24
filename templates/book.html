@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% import "_pay.html" as pay %}
+{% block title %}مرور رزرو — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{{ ui.back('/partners/' ~ partner.id, 'تغییر ساعت') }}
+<h1>رزرو را مرور کنید</h1>
+<form method="post" action="/ui/bookings" class="ticket" style="margin-block-start:14px">
+  <input type="hidden" name="partner_id" value="{{ partner.id }}"><input type="hidden" name="date" value="{{ date }}"><input type="hidden" name="hour" value="{{ hour }}">
+  <input type="hidden" name="match_type" value="{{ match_type }}">{% if friendly %}<input type="hidden" name="friendly" value="true">{% else %}<input type="hidden" name="expected_total" value="{{ price.total }}">{% endif %}
+  <div class="ticket-top" data-sport="{{ partner.sport }}">
+    <div class="num">{{ start|shamsi_datetime }}</div>
+    <p>{{ fa_sport.get(partner.sport) }} {{ 'تکی' if match_type == 'singles' else 'دوبل' }} با <b>{{ partner.user.display_name }}</b>، {{ partner.play_location|fa }}</p>
+  </div>
+  <div class="ticket-body stack">
+    <dl class="bill">
+      {% if friendly %}<div class="total" style="border:0;padding:0"><dt>بازی دوستانه</dt><dd>رایگان</dd></div>
+      {% else %}
+      <div><dt>یک ساعت بازی</dt><dd>{% if price.package %}از بسته شما{% else %}{{ price.session|toman }}{% endif %}</dd></div>
+      <div><dt>کارمزد سایت (۷٫۵٪)</dt><dd>{{ price.fee|toman }}</dd></div>
+      <div class="total"><dt>جمع پرداخت</dt><dd>{{ price.total|toman }}</dd></div>{% endif %}
+    </dl>
+    {{ pay.source(price.total, wallet.balance, gateway) }}
+  </div>
+  <div class="ticket-body stack">
+    <div><h3>اگر برنامه‌تان عوض شد</h3>
+    {% if friendly %}<p class="small">هر وقت پیش از ساعت بازی لغو کنید، بدون هزینه است.</p>
+    {% else %}<ul class="small" style="list-style:disc;padding-inline-start:18px">
+      <li>تا وقتی پارتنر نپذیرفته، لغو رایگان است و همه مبلغ برمی‌گردد.</li>
+      {% if late %}<li>کمتر از ۲۴ ساعت به بازی مانده؛ بعد از پذیرش، لغو ۲۵٪ جریمه دارد.</li>
+      {% else %}<li>بعد از پذیرش، تا ۲۴ ساعت پیش از بازی فقط کارمزد برنمی‌گردد. دیرتر از آن ۲۵٪ جریمه دارد.</li>{% endif %}
+      <li>اگر پارتنر تا {{ expiry_hours|fa }} ساعت جواب ندهد، همه مبلغ خودکار برمی‌گردد.</li></ul>{% endif %}</div>
+    <button class="btn btn-w">{% if friendly %}فرستادن درخواست{% elif gateway %}پرداخت {{ gateway|toman }} و رزرو{% else %}پرداخت {{ price.total|toman }} و رزرو{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

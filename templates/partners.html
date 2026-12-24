@@ -1,85 +1,37 @@
 {% extends "base.html" %}
 {% block title %}پارتنرها — {{ app_name }}{% endblock %}
+{% macro q(p) %}/partners?sport={{ f.sport }}&play_type={{ f.play_type }}&level={{ f.level }}&max_price={{ f.max_price }}&friendly={{ f.friendly }}&day={{ f.day }}&page={{ p }}{% endmacro %}
 {% block content %}
-<div class="page-head flex items-end justify-between flex-wrap gap-3 mb-6">
-  <div>
-    <h1 class="text-3xl font-black text-sand-900">جست‌وجوی پارتنر</h1>
-    <p class="text-sm text-sand-500 mt-1.5 font-bold leading-7">پارتنر حرفه‌ای هم‌سطح خودت را پیدا کن؛ برای بازی رایگان به <a href="/doubles" class="underline text-ball-700">جستجوی همبازی</a> برو.</p>
-  </div>
-</div>
+<div class="page-head"><div><h1>پارتنرهای تمرینی</h1><p>ساعت خالی پارتنر را انتخاب کنید. مبلغ و قانون لغو را پیش از پرداخت می‌بینید.</p></div></div>
 
-<form method="get" action="/partners" class="filter-bar mb-7 grid md:grid-cols-5 gap-3 items-end">
-  <label class="text-sm font-bold">رشته
-    <select name="sport" class="field mt-1.5">
-      <option value="">همه</option>
-      <option value="tennis" {% if sport=='tennis' %}selected{% endif %}>تنیس</option>
-      <option value="beach_tennis" {% if sport=='beach_tennis' %}selected{% endif %}>تنیس ساحلی</option>
-      <option value="paddle" {% if sport=='paddle' %}selected{% endif %}>پدل</option>
-    </select>
-  </label>
-  <label class="text-sm font-bold">نوع بازی
-    <select name="play_type" class="field mt-1.5">
-      <option value="">تکی و دوبل</option>
-      <option value="singles" {% if play_type=='singles' %}selected{% endif %}>فقط تکی</option>
-      <option value="doubles" {% if play_type=='doubles' %}selected{% endif %}>فقط دوبل</option>
-    </select>
-  </label>
-  <label class="text-sm font-bold">سطح
-    <select name="level" class="field mt-1.5">
-      <option value="">همه</option>
-      {% for key, label in fa_level.items() %}
-        <option value="{{ key }}" {% if level==key %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <label class="text-sm font-bold">حداکثر قیمت (تومان)
-    <input name="max_price" value="{{ max_price }}" inputmode="numeric" placeholder="مثلاً 450000"
-           class="field mt-1.5" dir="ltr">
-  </label>
-  <button class="btn btn-primary">جست‌وجو</button>
-  <label class="text-sm font-bold flex items-center gap-2 md:col-span-5">
-    <input type="checkbox" name="friendly" value="1" {% if friendly %}checked{% endif %} class="w-5 h-5 accent-ball-600">
-    فقط پارتنرهای هم‌بازی رایگان
-  </label>
-</form>
+<details class="filters">
+  <summary>{{ ui.icon('filter', 20) }}فیلترها{% if active_filters %} <span class="tag tag-good">{{ active_filters|fa }} فعال</span>{% endif %}</summary>
+  <form method="get" action="/partners" class="card two">
+    <div class="f"><label for="sport">رشته</label><select class="in" id="sport" name="sport"><option value="">همه</option>{% for k, l in fa_sport.items() %}<option value="{{ k }}" {% if f.sport == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="f"><label for="play_type">نوع بازی</label><select class="in" id="play_type" name="play_type"><option value="">تکی و دوبل</option><option value="singles" {% if f.play_type == 'singles' %}selected{% endif %}>تکی</option><option value="doubles" {% if f.play_type == 'doubles' %}selected{% endif %}>دوبل</option></select></div>
+    <div class="f"><label for="level">سطح</label><select class="in" id="level" name="level"><option value="">همه</option>{% for k, l in fa_level.items() %}<option value="{{ k }}" {% if f.level == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="f"><label for="day">روزی که وقت دارید</label><select class="in" id="day" name="day"><option value="">هر روز</option>{% for d in days %}<option value="{{ d.isoformat() }}" {% if f.day == d.isoformat() %}selected{% endif %}>{{ d|shamsi_date }}</option>{% endfor %}</select></div>
+    <div class="f"><label for="max_price">بیشترین قیمت هر ساعت</label><div class="unit"><input class="in" id="max_price" name="max_price" inputmode="numeric" data-money value="{{ f.max_price }}" placeholder="۴۵۰٬۰۰۰"><span>تومان</span></div></div>
+    <label class="switch" style="align-self:end"><input type="checkbox" role="switch" name="friendly" value="1" {% if f.friendly %}checked{% endif %}>فقط کسانی که رایگان هم بازی می‌کنند</label>
+    <div class="row full"><button class="btn btn-dark">نمایش پارتنرها</button>{% if active_filters %}<a href="/partners" class="btn btn-quiet">حذف فیلترها</a>{% endif %}</div>
+  </form>
+</details>
 
-{% if not items %}
-  <div class="card p-10 text-center text-sand-500 font-bold">
-    پارتنری با این شرایط پیدا نشد. اگر خودتان پارتنر هستید، از
-    <a href="/me/profile" class="underline text-ball-700">پروفایل</a> ثبت‌نام کنید.
-  </div>
-{% endif %}
-
-<div class="grid md:grid-cols-2 gap-4">
-  {% for item in items %}
-  {% set p = item.p %}
-  <a href="/partners/{{ p.id }}" class="card card-hover p-6 block">
-    <div class="flex justify-between items-start gap-3">
-      <div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <div class="font-black text-lg text-sand-900">{{ p.user.full_name or 'پارتنر ' + p.id|string }}</div>
-          <span class="badge badge-ball">{{ fa_sport.get(p.sport, p.sport) }}</span>
-        </div>
-        <div class="text-sm text-sand-500 mt-1.5 font-bold">
-          سطح {{ fa_level.get(p.level, p.level) }} • {{ p.years_experience }} سال سابقه
-        </div>
-        <div class="text-sm text-sand-500 mt-1">محل بازی: {{ p.play_location }}</div>
-        <div class="mt-3 flex gap-1.5 flex-wrap">
-          <span class="badge badge-dark">{{ fa_play_type_short.get(p.play_type, p.play_type) }}</span>
-          {% if p.offers_friendly %}<span class="badge badge-green">هم‌بازی رایگان</span>{% endif %}
-          {% if item.count %}
-            <span class="badge badge-amber">امتیاز {{ item.avg }} <span class="text-sand-500">({{ item.count }})</span></span>
-          {% else %}
-            <span class="badge badge-stone">بدون امتیاز</span>
-          {% endif %}
-        </div>
-      </div>
-      <div class="text-left shrink-0">
-        <div class="font-black text-ball-700 text-lg">{{ p.hourly_price|toman }}</div>
-        <div class="text-xs text-sand-500 font-bold">هر ساعت</div>
-      </div>
-    </div>
+<p class="muted small" style="margin-block:18px 10px" role="status">{{ total|fa }} پارتنر</p>
+{% if partners %}
+<div class="grid">
+  {% for p in partners %}{% set r = ratings.get(p.id, (0, 0)) %}
+  <a href="/partners/{{ p.id }}" class="card partner">
+    <span class="avatar" aria-hidden="true">{{ p.user.display_name[0] }}</span>
+    <span class="grow"><b>{{ p.user.display_name }}</b><span class="small" style="display:block">{{ ui.stars(r[0], r[1]) }}</span></span>
+    <span class="price"><b class="num">{{ p.hourly_price|toman }}</b><span class="muted small" style="display:block">هر ساعت</span></span>
+    <span class="row-wrap">{{ ui.sport_tag(p.sport) }}<span class="tag">{{ fa_play_type.get(p.play_type)|replace('فقط بازی ', '') }}</span><span class="tag">سطح {{ fa_level.get(p.level) }}</span>{% if p.offers_friendly %}<span class="tag tag-good">رایگان هم بازی می‌کند</span>{% endif %}</span>
   </a>
   {% endfor %}
 </div>
+<div class="between" style="margin-block-start:24px">{% if page > 1 %}<a class="btn btn-line" href="{{ q(page - 1) }}">صفحه قبل</a>{% else %}<span></span>{% endif %}{% if has_more %}<a class="btn btn-line" href="{{ q(page + 1) }}">صفحه بعد</a>{% endif %}</div>
+{% else %}
+<div class="empty"><h3>پارتنری با این فیلترها نیست</h3><p>یکی از فیلترها را بردارید یا سراغ بازی‌های رایگان بروید.</p>
+  <div class="row-wrap" style="justify-content:center"><a href="/partners" class="btn">حذف فیلترها</a><a href="/doubles" class="btn btn-line">هم‌بازی رایگان</a></div></div>
+{% endif %}
 {% endblock %}

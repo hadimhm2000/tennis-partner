@@ -5,7 +5,7 @@
 کارمزد ۷٫۵٪ از کیف پول پرداخت می‌شود.
 """
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app import money
 from app.models import PartnerProfile, SessionPackage, User
@@ -26,9 +26,10 @@ def purchase_package(db: Session, requester: User, partner: PartnerProfile) -> S
         sessions_remaining=money.PACKAGE_SESSIONS,
         price_per_session=price_per_session,
     )
-    db.add(package)
-    db.flush()
-    wallet_service.charge_package_purchase(db, requester, package, total)
+    with db.begin_nested():  # همه یا هیچ: بسته بدون پرداخت نباید ثبت شود
+        db.add(package)
+        db.flush()
+        wallet_service.charge_package_purchase(db, requester, package, total)
     return package
 
 
@@ -50,6 +51,7 @@ def list_packages(db: Session, requester_id: int) -> list[SessionPackage]:
     return list(
         db.scalars(
             select(SessionPackage)
+            .options(selectinload(SessionPackage.partner).selectinload(PartnerProfile.user))
             .where(SessionPackage.requester_id == requester_id)
             .order_by(SessionPackage.id.desc())
         )

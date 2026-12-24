@@ -1,82 +1,20 @@
 {% extends "base.html" %}
-{% block title %}پنل ادمین — {{ app_name }}{% endblock %}
+{% block title %}پنل مدیریت — {{ app_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold text-sand-900 mb-5">پنل مدیریت</h1>
+<h1>پنل مدیریت</h1>
+<section class="section" style="margin-block-start:18px"><h2>برداشت‌ها</h2>
+{% if withdrawals %}<div class="items" style="margin-block-start:12px">{% for w in withdrawals %}
+  <div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:260px"><b>{{ w.user.display_name }}</b>، <b>{{ w.amount|toman }}</b> <span class="tag tag-{{ {'pending': 'wait', 'settled': 'good'}.get(w.status, 'bad') }}">{{ fa_withdrawal_status.get(w.status) }}</span>
+      <div class="small muted" dir="ltr" style="text-align:right">{{ w.sheba }}</div><div class="small muted">{{ w.created_at|shamsi_datetime }}{% if w.note %}، {{ w.note|fa }}{% endif %}</div></div>
+    {% if w.status == 'pending' %}<form method="post" action="/ui/admin/withdrawals/{{ w.id }}/settle" class="row" data-confirm="{{ w.amount|toman }} واریز شده است؟" data-confirm-text="فقط بعد از واریز به شبای کاربر تأیید کنید." data-confirm-ok="واریز شد"><input class="in" name="note" aria-label="شماره پیگیری" placeholder="شماره پیگیری" style="max-width:150px"><button class="btn btn-s">تسویه شد</button></form>
+    <form method="post" action="/ui/admin/withdrawals/{{ w.id }}/reject" class="row" data-confirm="این برداشت رد شود؟" data-confirm-text="مبلغ به کیف پول کاربر برمی‌گردد." data-confirm-ok="رد کردن"><button class="btn btn-danger-line btn-s">رد کردن</button></form>{% endif %}</div>{% endfor %}</div>
+{% else %}<p class="muted">درخواستی نیست.</p>{% endif %}</section>
 
-<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
-  <div class="stat-card"><div class="text-sand-500 text-xs font-bold relative">کاربران</div><div class="text-2xl font-bold mt-1 relative">{{ summary.users }}</div></div>
-  <div class="stat-card"><div class="text-sand-500 text-xs font-bold relative">پارتنرها</div><div class="text-2xl font-bold mt-1 relative">{{ summary.partners }}</div></div>
-  <div class="stat-card"><div class="text-sand-500 text-xs font-bold relative">رزروها</div><div class="text-2xl font-bold mt-1 relative">{{ summary.bookings }}</div></div>
-  <div class="stat-card"><div class="text-sand-500 text-xs font-bold relative">دعوت‌های دوبل باز</div><div class="text-2xl font-bold mt-1 relative">{{ summary.doubles }}</div></div>
-  <div class="stat-card"><div class="text-sand-500 text-xs font-bold relative">درآمد کارمزد</div><div class="text-2xl font-bold text-ball-700 mt-1 relative">{{ totals.commission_income|toman }}</div></div>
-</div>
-
-<div class="grid md:grid-cols-2 gap-4 mb-6">
-  <div class="card p-5">
-    <h2 class="font-bold mb-2">وضعیت مالی</h2>
-    <table class="data-table w-full text-sm">
-      <tr><td class="py-1.5 text-sand-500 font-bold">مجموع شارژها</td><td class="font-bold">{{ totals.topups|toman }}</td></tr>
-      <tr><td class="py-1.5 text-sand-500 font-bold">مجموع برداشت‌ها</td><td class="font-bold">{{ totals.withdrawals|toman }}</td></tr>
-      <tr><td class="py-1.5 text-sand-500 font-bold">جمع موجودی کیف پول‌ها</td><td class="font-bold">{{ totals.balances_sum|toman }}</td></tr>
-      <tr><td class="py-1.5 text-sand-500 font-bold">پول نزد پلتفرم (escrow)</td><td class="font-bold text-sky-700">{{ totals.escrow|toman }}</td></tr>
-    </table>
-    <p class="text-xs text-sand-500 mt-2 font-bold">بقای پول: شارژ − برداشت = موجودی‌ها + escrow (در تست‌ها هر لحظه بررسی می‌شود)</p>
-  </div>
-  <div class="card p-5">
-    <h2 class="font-bold mb-2">رزروها بر اساس وضعیت</h2>
-    <table class="data-table w-full text-sm">
-      {% for status, count in statuses.items() %}
-      <tr><td class="py-1.5 font-bold"><span class="badge badge-stone">{{ fa_status.get(status, status) }}</span></td><td class="font-bold">{{ count }}</td></tr>
-      {% endfor %}
-    </table>
-    <form method="post" action="/ui/admin/maintenance" class="mt-4">
-      <button class="btn btn-outline btn-sm">اجرای انقضا و یادآوری‌ها</button>
-    </form>
-  </div>
-</div>
-
-<div class="card p-5 mb-6">
-  <h2 class="font-bold mb-3">درخواست‌های برداشت</h2>
-  {% if not withdrawals %}<p class="text-sm text-sand-500 font-bold">درخواستی نیست.</p>{% endif %}
-  <div class="space-y-2">
-    {% for w in withdrawals %}
-    <div class="flex items-center justify-between border border-sand-100 rounded-lg px-4 py-2.5 flex-wrap gap-2">
-      <div class="text-sm font-bold">
-        <b>{{ w.user.full_name or w.user.mobile }}</b> — {{ w.amount|toman }}
-        <span class="badge badge-stone mr-1">{{ fa_withdrawal_status.get(w.status, w.status) }}</span>
-        {% if w.sheba %}<span class="text-xs text-sand-500 mr-1" dir="ltr">{{ w.sheba }}</span>{% endif %}
-      </div>
-      {% if w.status == 'pending' %}
-      <div class="flex gap-2">
-        <form method="post" action="/ui/admin/withdrawals/{{ w.id }}/settle" class="flex gap-1">
-          <input name="note" placeholder="شماره پیگیری" class="field !py-1 !px-2 text-xs w-32">
-          <button class="btn btn-primary btn-sm">تسویه شد</button>
-        </form>
-        <form method="post" action="/ui/admin/withdrawals/{{ w.id }}/reject">
-          <button class="btn btn-danger btn-sm">رد</button>
-        </form>
-      </div>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
-</div>
-
-<div class="card p-5">
-  <h2 class="font-bold mb-3">آخرین پیامک‌ها</h2>
-  {% if not sms %}<p class="text-sm text-sand-500 font-bold">پیامکی ارسال نشده است.</p>{% endif %}
-  <div class="overflow-x-auto">
-  <table class="data-table w-full text-sm min-w-[520px]">
-    <tr class="text-sand-500 text-xs"><th class="text-right py-1">گیرنده</th><th class="text-right">زمان</th><th class="text-right">وضعیت</th><th class="text-right">متن</th></tr>
-    {% for s in sms %}
-    <tr class="border-t border-sand-100">
-      <td class="py-2 whitespace-nowrap font-bold" dir="ltr">{{ s.recipient }}</td>
-      <td class="text-sand-500 whitespace-nowrap">{{ s.created_at|shamsi_datetime }}</td>
-      <td><span class="badge badge-stone">{{ s.status }}</span></td>
-      <td class="text-sand-500 max-w-md truncate">{{ s.body }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  </div>
-</div>
+<section class="section cols" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))">
+  <div class="card"><h2>پول</h2><dl class="bill" style="margin-block-start:10px"><div><dt>درآمد کارمزد</dt><dd>{{ totals.commission_income|toman }}</dd></div><div><dt>شارژها</dt><dd>{{ totals.topups|toman }}</dd></div><div><dt>برداشت‌ها</dt><dd>{{ totals.withdrawals|toman }}</dd></div><div><dt>موجودی همه کیف پول‌ها</dt><dd>{{ totals.balances_sum|toman }}</dd></div><div class="total"><dt>امانت نزد سایت</dt><dd>{{ totals.escrow|toman }}</dd></div></dl></div>
+  <div class="card"><h2>سایت</h2><dl class="bill" style="margin-block-start:10px"><div><dt>کاربران</dt><dd>{{ stats.users|fa }}</dd></div><div><dt>پارتنرها</dt><dd>{{ stats.partners|fa }}</dd></div><div><dt>بازی رایگان باز</dt><dd>{{ stats.matches|fa }}</dd></div><div><dt>پرداخت در انتظار</dt><dd>{{ stats.stuck_payments|fa }}</dd></div><div><dt>پیامک ناموفق</dt><dd class="{{ 'neg' if stats.failed_sms }}">{{ stats.failed_sms|fa }}</dd></div></dl>
+    <form method="post" action="/ui/admin/maintenance" style="margin-block-start:14px"><button class="btn btn-line btn-s">اجرای کارهای دوره‌ای</button></form></div>
+  <div class="card"><h2>رزروها</h2><dl class="bill" style="margin-block-start:10px">{% for s, c in statuses.items() %}<div><dt>{{ fa_status.get(s, s) }}</dt><dd>{{ c|fa }}</dd></div>{% else %}<p class="muted">رزروی نیست.</p>{% endfor %}</dl></div>
+</section>
+<section class="section"><h2>آخرین پیامک‌ها</h2><div class="items" style="margin-block-start:12px">{% for s in sms %}<div class="item"><span class="grow"><span class="between"><b dir="ltr">{{ s.recipient|fa }}</b><span class="tag tag-{{ 'bad' if s.status == 'failed' else 'x' }}">{{ {'queued': 'در صف', 'sent': 'فرستاده شد', 'failed': 'ناموفق', 'dev': 'آزمایشی'}.get(s.status) }}</span></span><span class="small" style="display:block">{{ s.body|fa }}</span><span class="small muted">{{ s.created_at|shamsi_datetime }}</span></span></div>{% else %}<div class="item muted">پیامکی فرستاده نشده است.</div>{% endfor %}</div></section>
 {% endblock %}

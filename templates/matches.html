@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}هم‌بازی رایگان — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>هم‌بازی رایگان</h1><p>به بازی دیگران بپیوندید یا بازی خودتان را بسازید. هیچ مبلغی پرداخت نمی‌شود.</p></div>
+  <a href="/doubles/new" class="btn">ساختن بازی</a></div>
+
+<nav class="tabs" aria-label="رشته">
+  {% set mt = '&match_type=' + match_type if match_type else '' %}
+  <a href="/doubles?sport={{ mt }}" {% if not sport %}aria-current="true"{% endif %}>همه رشته‌ها</a>
+  {% for key, label in fa_sport.items() %}<a href="/doubles?sport={{ key }}{{ mt }}" {% if sport == key %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<nav class="row-wrap" aria-label="تکی یا دوبل" style="margin-block-end:20px">
+  {% for key, label in [('', 'تکی و دوبل'), ('singles', 'فقط تکی'), ('doubles', 'فقط دوبل')] %}
+  <a href="/doubles?sport={{ sport }}&match_type={{ key }}" class="btn btn-s {{ 'btn-dark' if match_type == key else 'btn-line' }}" {% if match_type == key %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+
+{% if matches %}<div class="grid">{% for m in matches %}{{ ui.match_card(m, user, m.id in joined_ids) }}{% endfor %}</div>
+{% else %}<div class="empty">{{ ui.court(sport or 'tennis', match_type or 'doubles', 1) }}
+  <h3>با این انتخاب بازی‌ای نیست</h3><p>بازی را شما بسازید؛ لینکش را در گروه‌ها بفرستید تا زود پر شود.</p>
+  <a href="/doubles/new" class="btn">ساختن بازی</a></div>{% endif %}
+
+{% if friendly_partners %}
+<section class="section"><h2>پارتنرهایی که رایگان هم بازی می‌کنند</h2>
+  <div class="items" style="margin-block-start:14px">
+  {% for p in friendly_partners %}
+    <a href="/partners/{{ p.id }}" class="item"><span class="avatar" aria-hidden="true">{{ p.user.display_name[0] }}</span>
+      <span class="grow"><b>{{ p.user.display_name }}</b><span class="muted small" style="display:block">{{ fa_sport.get(p.sport) }}، سطح {{ fa_level.get(p.level) }}، {{ p.play_location|fa }}</span></span>
+      <span class="chev">{{ ui.icon('next', 18) }}</span></a>
+  {% endfor %}</div></section>
+{% endif %}
+{% endblock %}

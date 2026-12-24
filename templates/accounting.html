@@ -1,53 +1,17 @@
 {% extends "base.html" %}
-{% block title %}حسابداری — {{ app_name }}{% endblock %}
+{% block title %}درآمد پارتنر — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold text-sand-900 mb-5">جدول حسابداری پارتنر</h1>
-
-{% if not data.is_partner %}
-  <div class="card p-10 text-center text-sand-500 font-bold">{{ data.message }}</div>
+{{ ui.back('/me', 'حساب من') }}
+<h1>درآمد پارتنر</h1>
+{% if not data.is_partner %}<div class="empty" style="margin-block-start:16px"><h3>هنوز پارتنر نیستید</h3><p>با ثبت پروفایل پارتنر، درآمد هر بازی اینجا دیده می‌شود.</p><a href="/me/profile#partner" class="btn">ثبت پروفایل پارتنر</a></div>
 {% else %}
-<div class="grid md:grid-cols-3 gap-4 mb-6">
-  <div class="stat-card"><div class="text-sand-500 text-sm font-bold relative">موجودی کیف پول</div><div class="text-2xl font-bold text-ball-700 mt-1.5 relative">{{ data.wallet_balance|toman }}</div></div>
-  <div class="stat-card"><div class="text-sand-500 text-sm font-bold relative">در انتظار واریز (رزروهای تأییدشده)</div><div class="text-2xl font-bold text-sky-700 mt-1.5 relative">{{ data.pending_payout|toman }}</div></div>
-  <div class="stat-card"><div class="text-sand-500 text-sm font-bold relative">خالص دریافتی (جمع)</div><div class="text-2xl font-bold text-emerald-700 mt-1.5 relative">{{ data.totals.net|toman }}</div></div>
-</div>
-
-<div class="card p-5 mb-6 overflow-x-auto">
-  <h2 class="font-bold mb-3">ردیف‌های حسابداری</h2>
-  {% if not data.rows %}<p class="text-sm text-sand-500 font-bold">هنوز رزروی با جریان مالی ندارید.</p>{% endif %}
-  <table class="data-table w-full text-sm min-w-[640px]">
-    <tr class="text-sand-500 text-xs">
-      <th class="text-right py-2">زمان بازی</th><th class="text-right">بازیکن</th><th class="text-right">قیمت</th>
-      <th class="text-right">کارمزد ۱۵٪</th><th class="text-right">جریمه</th><th class="text-right">خالص</th><th class="text-right">وضعیت</th>
-    </tr>
-    {% for r in data.rows %}
-    <tr class="border-t border-sand-100">
-      <td class="py-2 whitespace-nowrap font-bold">{{ r.when }}</td>
-      <td>{{ r.player }}</td>
-      <td class="font-bold">{{ r.price|toman }}</td>
-      <td class="text-sand-500">{{ r.commission|toman }}</td>
-      <td class="{{ 'text-rose-700' if r.penalty < 0 else ('text-ball-700' if r.penalty > 0 else 'text-sand-500') }}">{{ r.penalty|signed_toman if r.penalty else '—' }}</td>
-      <td class="font-bold {{ 'text-ball-700' if r.net > 0 else 'text-sand-500' }}">{{ r.net|toman }}</td>
-      <td><span class="badge badge-stone">{{ r.status_fa }}</span></td>
-    </tr>
-    {% endfor %}
-  </table>
-</div>
-
-<div class="card p-5 overflow-x-auto">
-  <h2 class="font-bold mb-3">دفتر کل کیف پول</h2>
-  {% if not data.ledger %}<p class="text-sm text-sand-500 font-bold">حرکتی ثبت نشده است.</p>{% endif %}
-  <table class="data-table w-full text-sm min-w-[560px]">
-    <tr class="text-sand-500 text-xs"><th class="text-right py-2">زمان</th><th class="text-right">نوع</th><th class="text-right">مبلغ</th><th class="text-right">توضیح</th></tr>
-    {% for e in data.ledger %}
-    <tr class="border-t border-sand-100">
-      <td class="py-2 whitespace-nowrap font-bold">{{ e.when }}</td>
-      <td><span class="badge badge-stone">{{ fa_entry_type.get(e.type, e.type) }}</span></td>
-      <td class="font-bold whitespace-nowrap {{ 'text-ball-700' if e.amount > 0 else 'text-rose-700' }}">{{ e.amount|signed_toman }}</td>
-      <td class="text-sand-500">{{ e.description }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-</div>
+<div class="card two stat" style="margin-block-start:14px">
+  <div><span class="muted small">خالص دریافتی تا امروز</span><div class="num">{{ data.totals.net|toman }}</div></div>
+  <div><span class="muted small">در راه (بازی‌های پذیرفته‌شده)</span><div class="num">{{ data.pending_payout|toman }}</div></div>
+  <a href="/me/wallet" class="btn btn-line full">برداشت از کیف پول ({{ data.wallet_balance|toman }})</a></div>
+<section class="section"><h2>بازی‌ها</h2>
+{% if data.rows %}<div class="items" style="margin-block-start:14px">{% for r in data.rows %}<a href="/bookings/{{ r.booking_id }}" class="item"><span class="grow"><span class="between"><b>{{ r.player }}</b><b class="nowrap {{ 'pos' if r.net > 0 else 'neg' if r.net < 0 else 'muted' }}">{{ r.net|signed_toman if r.net else '—' }}</b></span><span class="small muted" style="display:block">{{ r.when }}، قیمت {{ r.price|toman }}</span><span class="row-wrap" style="margin-block-start:4px">{{ ui.status_tag(r.status) }}{% if r.penalty %}<span class="tag">جریمه {{ r.penalty|signed_toman }}</span>{% endif %}</span></span></a>{% endfor %}</div>
+{% else %}<p class="muted" style="margin-block-start:8px">بعد از اولین بازی، ردیف درآمدش اینجا می‌آید.</p>{% endif %}</section>
 {% endif %}
 {% endblock %}

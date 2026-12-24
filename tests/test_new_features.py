@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from app.db import SessionLocal
-from app.models import Booking, DoubleMatch, PartnerProfile, Payment, SiteNotification, User
+from app.models import Booking, Payment, SiteNotification, User
 from app.services import wallet as wallet_service
 from app.utils.tz import naive_utc_to_tehran, utcnow
 
@@ -30,7 +30,7 @@ def _become_partner(client, headers, price=300_000, sport="tennis", play_type="b
     assert r.status_code == 200, r.text
 
 
-VALID_SHEBA = "IR" + "82" + "0" * 22
+VALID_SHEBA = "IR130540102680020087909002"
 
 
 # ---------------------------------------------------------------- شبا و برداشت
@@ -43,7 +43,7 @@ def test_sheba_validation_and_mask(client):
     assert r.status_code in (400, 422)
 
     # شبای معتبر ذخیره می‌شود و در پروفایل برمی‌گردد
-    r = client.put("/me/profile", headers=headers, json={"sheba": "ir" + "82" + "0" * 22})
+    r = client.put("/me/profile", headers=headers, json={"sheba": VALID_SHEBA.lower()})
     assert r.status_code == 200
     r = client.get("/me/profile", headers=headers)
     assert r.json()["sheba"] == VALID_SHEBA

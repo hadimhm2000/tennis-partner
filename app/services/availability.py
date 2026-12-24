@@ -10,6 +10,10 @@ from app.services.errors import DomainError
 from app.utils.tz import tehran_now
 
 
+class OverlapError(DomainError):
+    """بازه تازه با بازه ثبت‌شده دیگری هم‌پوشانی دارد."""
+
+
 def add_window(db: Session, partner: PartnerProfile, d: date, start_hour: int, end_hour: int) -> AvailabilityWindow:
     settings = get_settings()
     today = tehran_now().date()
@@ -26,12 +30,28 @@ def add_window(db: Session, partner: PartnerProfile, d: date, start_hour: int, e
         )
     ):
         if start_hour < w.end_hour and w.start_hour < end_hour:
-            raise DomainError("این بازه با زمان آزاد ثبت‌شده دیگری هم‌پوشانی دارد")
+            raise OverlapError("این بازه با زمان آزاد ثبت‌شده دیگری هم‌پوشانی دارد")
 
     window = AvailabilityWindow(partner_id=partner.id, date=d, start_hour=start_hour, end_hour=end_hour)
     db.add(window)
     db.flush()
     return window
+
+
+def add_windows(db: Session, partner: PartnerProfile, days: list[date], start_hour: int, end_hour: int) -> tuple[int, int]:
+    """ثبت یک بازه برای چند روز؛ روزهایی که هم‌پوشانی دارند رد می‌شوند. خروجی: (ثبت‌شده، ردشده)"""
+    if not days:
+        raise DomainError("دست‌کم یک روز را انتخاب کنید")
+    added = skipped = 0
+    for d in sorted(set(days)):
+        try:
+            add_window(db, partner, d, start_hour, end_hour)
+            added += 1
+        except OverlapError:
+            skipped += 1
+    if not added:
+        raise DomainError("برای همه روزهای انتخاب‌شده در این ساعت‌ها از قبل زمان آزاد ثبت شده است")
+    return added, skipped
 
 
 def delete_window(db: Session, partner: PartnerProfile, window_id: int) -> None:
@@ -45,7 +65,7 @@ def list_windows(db: Session, partner: PartnerProfile) -> list[AvailabilityWindo
     return list(
         db.scalars(
             select(AvailabilityWindow)
-            .where(AvailabilityWindow.partner_id == partner.id)
+            .where(AvailabilityWindow.partner_id == partner.id, AvailabilityWindow.date >= tehran_now().date())
             .order_by(AvailabilityWindow.date, AvailabilityWindow.start_hour)
         )
     )

@@ -6,38 +6,33 @@
   قید یکتایی جزئی (partner_id, start_at) روی وضعیت‌های فعال در دیتابیس.
 - هر رزرو یک ساعت کامل است؛ زمان‌ها UTC ذخیره و شمسی نمایش داده می‌شوند.
 """
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
-from app import money
 from app.config import get_settings
 from app.models import AvailabilityWindow, Booking, PartnerProfile, User
 from app.services import availability as availability_service
-from app.services import notifications, packages as packages_service
+from app.services import notifications, packages as packages_service, slot_alerts
 from app.services import wallet as wallet_service
 from app.services.errors import DomainError
 from app.utils.tz import naive_utc_to_tehran, utcnow
 
 ACTIVE_STATUSES = ("pending", "accepted")
 
-# قوانین هنگام ورود پذیرفته می‌شوند و دیگر وسط کار پرسیده نمی‌شوند؛
-# کاربر تأییدشده در login_step2 به /rules هدایت می‌شود تا یک‌بار برای همیشه بپذیرد.
+# قوانین هنگام ورود پذیرفته می‌شوند و دیگر وسط کار پرسیده نمی‌شوند.
 
 
-def create_booking(
+def check_slot(
     db: Session,
     requester: User,
     partner: PartnerProfile,
     start_utc: datetime,
     friendly: bool = False,
     match_type: str = "singles",
-) -> Booking:
-    """ایجاد درخواست رزرو — قیمت فقط از دیتابیس؛ رزرو پول طبق بخش ۴.
-
-    match_type: تکی (singles) یا دوبل (doubles) — باید با play_type پارتنر سازگار باشد.
-    """
+) -> None:
+    """همه شرط‌های رزرو به‌جز پول — پیش از فرستادن کاربر به درگاه هم صدا زده می‌شود."""
     settings = get_settings()
 
     if requester.id == partner.user_id:
@@ -88,6 +83,21 @@ def create_booking(
     if own_clash:
         raise DomainError("شما در این ساعت رزرو دیگری دارید")
 
+
+def create_booking(
+    db: Session,
+    requester: User,
+    partner: PartnerProfile,
+    start_utc: datetime,
+    friendly: bool = False,
+    match_type: str = "singles",
+) -> Booking:
+    """ایجاد درخواست رزرو — قیمت فقط از دیتابیس؛ رزرو پول طبق بخش ۴.
+
+    match_type: تکی (singles) یا دوبل (doubles) — باید با play_type پارتنر سازگار باشد.
+    """
+    check_slot(db, requester, partner, start_utc, friendly, match_type)
+
     # قیمت فقط از دیتابیس (بخش ۸) — با بسته: قیمت جلسه با تخفیف
     package = None
     if friendly:
@@ -106,16 +116,24 @@ def create_booking(
         status="pending",
         package_id=package.id if package else None,
     )
-    db.add(booking)
-    db.flush()
-
-    wallet_service.hold_booking_funds(db, booking)
+    # همه یا هیچ: اگر کسر پول ممکن نشود، خود رزرو هم نباید بماند — حتی وقتی
+    # فراخواننده خطا را می‌گیرد و ادامه می‌دهد (مثل رزرو خودکار پس از پرداخت).
+    with db.begin_nested():
+        db.add(booking)
+        db.flush()
+        wallet_service.hold_booking_funds(db, booking)
     notifications.notify_booking_event(db, "request", booking)
     return booking
 
 
-def _load_and_check(db: Session, user: User, booking_id: int) -> Booking:
-    booking = db.get(Booking, booking_id)
+def _load_and_check(db: Session, user: User, booking_id: int, lock: bool = False) -> Booking:
+    # lock=True: دو کلیک هم‌زمان روی لغو/پذیرش نباید دو بار پول جابه‌جا کند
+    if lock:
+        db.flush()  # populate_existing تغییرات ذخیره‌نشده را بازنویسی می‌کند
+    booking = (
+        db.get(Booking, booking_id, with_for_update=True, populate_existing=True)
+        if lock else db.get(Booking, booking_id)
+    )
     if booking is None:
         raise DomainError("رزرو پیدا نشد", 404)
     if user.role != "admin" and user.id not in (booking.requester_id, booking.partner.user_id):
@@ -130,7 +148,7 @@ def get_booking(db: Session, user: User, booking_id: int) -> Booking:
 
 def accept_booking(db: Session, user: User, booking_id: int) -> Booking:
     """پذیرش پارتنر — کارمزد ۱۵٪ همان لحظه ثبت و برگشت‌ناپذیر می‌شود."""
-    booking = _load_and_check(db, user, booking_id)
+    booking = _load_and_check(db, user, booking_id, lock=True)
     if booking.partner.user_id != user.id:
         raise DomainError("فقط پارتنر می‌تواند درخواست را بپذیرد", 403)
     if booking.status != "pending":
@@ -146,7 +164,7 @@ def accept_booking(db: Session, user: User, booking_id: int) -> Booking:
 
 def decline_booking(db: Session, user: User, booking_id: int) -> Booking:
     """رد درخواست — بازگشت کامل مبلغ و کارمزد به بازیکن."""
-    booking = _load_and_check(db, user, booking_id)
+    booking = _load_and_check(db, user, booking_id, lock=True)
     if booking.partner.user_id != user.id:
         raise DomainError("فقط پارتنر می‌تواند درخواست را رد کند", 403)
     if booking.status != "pending":
@@ -155,6 +173,7 @@ def decline_booking(db: Session, user: User, booking_id: int) -> Booking:
     wallet_service.release_hold(db, booking)
     booking.status = "declined"
     notifications.notify_booking_event(db, "decline", booking)
+    slot_alerts.notify_slot_free(db, booking.partner, booking.start_at)
     return booking
 
 
@@ -165,7 +184,17 @@ def expire_booking(db: Session, booking: Booking) -> Booking:
     wallet_service.release_hold(db, booking)
     booking.status = "expired"
     notifications.notify_booking_event(db, "expired", booking)
+    slot_alerts.notify_slot_free(db, booking.partner, booking.start_at)
     return booking
+
+
+def cancel_initiator(booking: Booking, user: User) -> str:
+    """چه کسی لغو می‌کند: requester | partner | admin (ادمین هیچ طرفی را جریمه نمی‌کند)."""
+    if user.id == booking.requester_id:
+        return "requester"
+    if user.id == booking.partner.user_id:
+        return "partner"
+    return "admin"
 
 
 def cancel_booking(db: Session, user: User, booking_id: int, reason: str = "") -> Booking:
@@ -174,25 +203,29 @@ def cancel_booking(db: Session, user: User, booking_id: int, reason: str = "") -
     قبل از پذیرش: بازگشت کامل مبلغ و کارمزد.
     بعد از پذیرش: بیش از ۲۴ ساعت بدون جریمه؛ کمتر از ۲۴ ساعت با جریمه ۲۵٪.
     """
-    booking = _load_and_check(db, user, booking_id)
+    booking = _load_and_check(db, user, booking_id, lock=True)
     if booking.status not in ACTIVE_STATUSES:
         raise DomainError("این رزرو در وضعیت قابل لغو نیست")
 
-    initiator = "requester" if user.id == booking.requester_id else "partner"
+    if booking.start_at <= utcnow():
+        raise DomainError("ساعت بازی رسیده یا گذشته است؛ دیگر نمی‌توان رزرو را لغو کرد")
+
+    initiator = cancel_initiator(booking, user)
     if booking.status == "pending":
         wallet_service.release_hold(db, booking)  # بازگشت کامل قبل از پذیرش
     else:
         wallet_service.settle_cancellation(db, booking, initiator)
 
-    booking.status = "cancelled_by_requester" if initiator == "requester" else "cancelled_by_partner"
+    booking.status = f"cancelled_by_{initiator}"
     booking.cancel_reason = reason or None
     notifications.notify_booking_event(db, "cancel", booking)
+    slot_alerts.notify_slot_free(db, booking.partner, booking.start_at)
     return booking
 
 
 def complete_booking(db: Session, user: User, booking_id: int) -> Booking:
     """پایان بازی — ۹۲٫۵٪ قیمت به کیف پول پارتنر واریز می‌شود."""
-    booking = _load_and_check(db, user, booking_id)
+    booking = _load_and_check(db, user, booking_id, lock=True)
     if booking.status != "accepted":
         raise DomainError("فقط رزرو تأییدشده قابل اتمام است")
     if utcnow() < booking.start_at:
@@ -221,7 +254,7 @@ def auto_complete_booking(db: Session, booking: Booking) -> Booking:
 
 def rate_booking(db: Session, user: User, booking_id: int, rating: int, review: str = "") -> Booking:
     """ثبت امتیاز و نظر بازیکن پس از پایان بازی."""
-    booking = _load_and_check(db, user, booking_id)
+    booking = _load_and_check(db, user, booking_id, lock=True)
     if booking.requester_id != user.id:
         raise DomainError("فقط بازیکنِ درخواست‌دهنده می‌تواند امتیاز بدهد", 403)
     if booking.status != "done":
@@ -241,7 +274,9 @@ def list_bookings(
 ) -> list[Booking]:
     """GET /me/bookings?role=requester|partner&when=upcoming|past"""
     now = utcnow()
-    stmt = select(Booking)
+    stmt = select(Booking).options(
+        selectinload(Booking.requester), selectinload(Booking.partner).selectinload(PartnerProfile.user)
+    )
     if role == "partner":
         stmt = stmt.join(PartnerProfile, Booking.partner_id == PartnerProfile.id).where(
             PartnerProfile.user_id == user.id
@@ -272,6 +307,44 @@ def partner_rating(db: Session, partner_id: int) -> tuple[float, int]:
     return (round(float(avg), 1) if avg is not None else 0.0), int(count or 0)
 
 
+def partner_ratings(db: Session, partner_ids: list[int]) -> dict[int, tuple[float, int]]:
+    """میانگین و تعداد امتیاز چند پارتنر با یک پرس‌وجو (برای فهرست‌ها)."""
+    if not partner_ids:
+        return {}
+    rows = db.execute(
+        select(Booking.partner_id, func.avg(Booking.rating), func.count(Booking.rating))
+        .where(Booking.partner_id.in_(partner_ids), Booking.rating.isnot(None))
+        .group_by(Booking.partner_id)
+    )
+    return {pid: (round(float(avg), 1), int(count)) for pid, avg, count in rows}
+
+
+def partner_reviews(db: Session, partner_id: int, limit: int = 6) -> list[Booking]:
+    """تازه‌ترین نظرهای نوشته‌شده درباره یک پارتنر."""
+    return list(db.scalars(
+        select(Booking)
+        .where(Booking.partner_id == partner_id, Booking.review.isnot(None))
+        .options(selectinload(Booking.requester))
+        .order_by(Booking.start_at.desc())
+        .limit(limit)
+    ))
+
+
+def next_booking(db: Session, user: User) -> Booking | None:
+    """نزدیک‌ترین بازی پیشِ روی کاربر — چه بازیکن باشد چه پارتنر."""
+    return db.scalars(
+        select(Booking)
+        .join(PartnerProfile, Booking.partner_id == PartnerProfile.id)
+        .where(
+            or_(Booking.requester_id == user.id, PartnerProfile.user_id == user.id),
+            Booking.status.in_(ACTIVE_STATUSES),
+            Booking.start_at >= utcnow(),
+        )
+        .order_by(Booking.start_at)
+        .limit(1)
+    ).first()
+
+
 def search_partners(
     db: Session,
     sport: str | None = None,
@@ -287,7 +360,7 @@ def search_partners(
     اگر «دوبل» انتخاب شود فقط پارتنرهای دوبل (و «هر دو»).
     friendly_only: فقط پارتنرهایی که هم‌بازی رایگان ارائه می‌دهند.
     """
-    stmt = select(PartnerProfile)
+    stmt = select(PartnerProfile).options(selectinload(PartnerProfile.user))
     if sport:
         stmt = stmt.where(PartnerProfile.sport == sport)
     if level:
@@ -303,5 +376,5 @@ def search_partners(
             AvailabilityWindow, AvailabilityWindow.partner_id == PartnerProfile.id
         ).where(AvailabilityWindow.date == available_on)
         stmt = stmt.distinct()
-    stmt = stmt.order_by(PartnerProfile.hourly_price.asc())
+    stmt = stmt.order_by(PartnerProfile.hourly_price.asc(), PartnerProfile.id)
     return list(db.scalars(stmt))

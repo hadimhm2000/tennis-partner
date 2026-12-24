@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from app.config import get_settings
 from app.db import SessionLocal
-from app.models import Booking, LedgerEntry, PartnerProfile, Payment, User, Wallet
+from app.models import Booking, Payment, User
 from app.services import wallet as wallet_service
 from app.utils.tz import naive_utc_to_tehran, utcnow
 
@@ -373,7 +373,7 @@ def test_admin_endpoints_and_withdrawal_settlement(client):
     assert r.status_code == 400  # بدون شبا رد می‌شود
     assert "شبا" in r.json()["detail"]
 
-    r = client.put("/me/profile", headers=partner_headers, json={"sheba": "IR" + "82" + "0" * 22})
+    r = client.put("/me/profile", headers=partner_headers, json={"sheba": "IR130540102680020087909002"})
     assert r.status_code == 200, r.text
     r = client.post("/wallet/withdraw", headers=partner_headers, json={"amount": 200_000})
     assert r.status_code == 200, r.text

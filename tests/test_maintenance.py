@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
-from app.models import Booking, SmsLog
+from app.models import SmsLog
 from app.services import booking as booking_service
 from app.services import maintenance
 from app.utils.tz import utcnow

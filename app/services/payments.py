@@ -8,7 +8,9 @@
 نکته تولید: پیش از انتشار، واحد مبلغ (تومان/ریال) و آدرس‌ها را با مستندات
 روز زرین‌پال تطبیق دهید (تنظیم ZARINPAL_AMOUNT_UNIT).
 """
+import logging
 import secrets
+from datetime import timedelta
 
 import httpx
 from sqlalchemy import select
@@ -18,6 +20,16 @@ from app.config import get_settings
 from app.models import Payment, User, utcnow
 from app.services import wallet as wallet_service
 from app.services.errors import DomainError
+
+logger = logging.getLogger(__name__)
+
+RECONCILE_AFTER = timedelta(minutes=5)   # کمتر از این، کاربر هنوز ممکن است در درگاه باشد
+RECONCILE_GIVE_UP = timedelta(hours=24)  # بعد از این، پرداخت ناتمام ناموفق حساب می‌شود
+
+
+class GatewayUnavailable(DomainError):
+    """درگاه در دسترس نبود — وضعیت پرداخت نامشخص است و نباید «ناموفق» ثبت شود."""
+
 
 ZARINPAL_REQUEST_URL = "{base}/pg/v4/payment/request.json"
 ZARINPAL_VERIFY_URL = "{base}/pg/v4/payment/verify.json"
@@ -29,6 +41,23 @@ def _amount_for_gateway(amount_toman: int) -> int:
     if settings.zarinpal_amount_unit == "rial":
         return amount_toman * 10
     return amount_toman
+
+
+def _gateway_currency() -> str:
+    """واحد مبلغ باید صریح فرستاده شود؛ پیش‌فرض زرین‌پال ریال است."""
+    return "IRR" if get_settings().zarinpal_amount_unit == "rial" else "IRT"
+
+
+def _zarinpal_post(url: str, payload: dict) -> dict:
+    """تماس با زرین‌پال؛ قطعی شبکه و پاسخ ناخوانا به پیام قابل فهم تبدیل می‌شود."""
+    try:
+        with httpx.Client(timeout=15) as client:
+            body = client.post(url, json=payload).json()
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("zarinpal unreachable: %s", exc)
+        raise GatewayUnavailable("درگاه پرداخت الان پاسخ نمی‌دهد؛ چند دقیقه دیگر دوباره تلاش کنید", 502)
+    data = (body or {}).get("data") if isinstance(body, dict) else None
+    return data if isinstance(data, dict) else {}
 
 
 def start_topup(db: Session, user: User, amount: int) -> tuple[Payment, str]:
@@ -84,16 +113,13 @@ def start_payment(
 
     if provider == "zarinpal":
         base = "https://sandbox.zarinpal.com" if settings.zarinpal_sandbox else "https://payment.zarinpal.com"
-        payload = {
+        data = _zarinpal_post(ZARINPAL_REQUEST_URL.format(base=base), {
             "merchant_id": settings.zarinpal_merchant_id,
             "amount": _amount_for_gateway(amount),
+            "currency": _gateway_currency(),
             "description": description,
             "callback_url": callback_url,
-        }
-        with httpx.Client(timeout=15) as client:
-            resp = client.post(ZARINPAL_REQUEST_URL.format(base=base), json=payload)
-            resp.raise_for_status()
-            data = (resp.json() or {}).get("data") or {}
+        })
         authority = data.get("authority")
         if not authority or data.get("code") != 100:
             raise DomainError("ایجاد تراکنش در درگاه ناموفق بود")
@@ -119,7 +145,8 @@ def booking_amount_needed(db: Session, user: User, partner, friendly: bool = Fal
         return 0
     package = packages_service.get_active_package(db, user.id, partner.id)
     price = package.price_per_session if package else partner.hourly_price
-    return price + money.payer_commission(price)
+    fee = money.payer_commission(price)
+    return fee if package else price + fee
 
 
 def package_amount_needed(partner) -> int:
@@ -159,7 +186,9 @@ def start_package_payment(db: Session, user: User, partner) -> tuple[Payment, st
     return start_payment(db, user, amount, purpose="package", partner_id=partner.id)
 
 
-def handle_callback(db: Session, authority: str, gateway_status: str = "OK") -> Payment:
+def handle_callback(
+    db: Session, authority: str, gateway_status: str = "OK", from_reconcile: bool = False
+) -> Payment:
     """GET /wallet/callback — تأیید نهایی سمت سرور و شارژ یک‌بارهٔ کیف پول.
 
     - مبلغ فقط از رکورد Payment خوانده می‌شود (بخش ۸).
@@ -170,13 +199,19 @@ def handle_callback(db: Session, authority: str, gateway_status: str = "OK") -> 
     settings = get_settings()
     if not authority:
         raise DomainError("کد پیگیری پرداخت نامعتبر است", 400)
-    payment = db.scalars(select(Payment).where(Payment.authority == authority)).first()
+    # قفل ردیف: دو callback هم‌زمان نباید دو بار شارژ کنند
+    payment = db.scalars(
+        select(Payment)
+        .where(Payment.authority == authority)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
     if payment is None:
         raise DomainError("پرداخت پیدا نشد", 404)
     if payment.status == "paid":
         return payment  # تکرار callback — بی‌اثر
     if payment.status == "failed":
-        raise DomainError("این پرداخت قبلاً ناموفق ثبت شده است")
+        return payment
 
     if gateway_status != "OK":
         payment.status = "failed"
@@ -186,19 +221,20 @@ def handle_callback(db: Session, authority: str, gateway_status: str = "OK") -> 
 
     if settings.payment_provider == "zarinpal":
         base = "https://sandbox.zarinpal.com" if settings.zarinpal_sandbox else "https://payment.zarinpal.com"
-        payload = {
-            "merchant_id": settings.zarinpal_merchant_id,
-            "amount": _amount_for_gateway(payment.amount),
-            "authority": authority,
-        }
-        with httpx.Client(timeout=15) as client:
-            resp = client.post(ZARINPAL_VERIFY_URL.format(base=base), json=payload)
-            resp.raise_for_status()
-            data = (resp.json() or {}).get("data") or {}
-        code = data.get("code")
-        if code not in (100, 101):  # 101 = قبلاً تأییدشده
-            payment.status = "failed"
-            raise DomainError("تأیید پرداخت از طرف درگاه ناموفق بود")
+        try:
+            data = _zarinpal_post(ZARINPAL_VERIFY_URL.format(base=base), {
+                "merchant_id": settings.zarinpal_merchant_id,
+                "amount": _amount_for_gateway(payment.amount),
+                "currency": _gateway_currency(),
+                "authority": authority,
+            })
+        except GatewayUnavailable:
+            # پول شاید کم شده باشد: پرداخت «در انتظار» می‌ماند و reconcile_pending دوباره می‌پرسد
+            return payment
+        if data.get("code") not in (100, 101):  # 101 = قبلاً تأییدشده
+            if not from_reconcile:
+                payment.status = "failed"
+            return payment
         payment.gateway_ref = str(data.get("ref_id", "") or "")
     else:
         payment.gateway_ref = f"MOCKREF-{secrets.token_hex(4)}"
@@ -227,17 +263,20 @@ def _run_deferred_booking(db: Session, payment: Payment, user: User) -> None:
     partner = db.get(PartnerProfile, payment.partner_id) if payment.partner_id else None
     if partner is None or payment.slot_start_at is None:
         payment.result_note = "رزرو معلق پیدا نشد؛ مبلغ به کیف پول شما اضافه شد."
+        payment.result_ok = False
         return
     try:
         booking = booking_service.create_booking(
             db, user, partner, payment.slot_start_at, False, payment.match_type
         )
         payment.result_note = f"رزرو شماره {booking.id} ثبت شد و در انتظار پاسخ پارتنر است."
+        payment.result_ok = True
     except DomainError as exc:
         payment.result_note = (
             f"پرداخت انجام شد اما رزرو ممکن نشد ({exc.message})؛ "
             "مبلغ در کیف پول شما محفوظ است."
-        )
+        )[:255]
+        payment.result_ok = False
 
 
 def _run_deferred_package(db: Session, payment: Payment, user: User) -> None:
@@ -249,15 +288,40 @@ def _run_deferred_package(db: Session, payment: Payment, user: User) -> None:
     partner = db.get(PartnerProfile, payment.partner_id) if payment.partner_id else None
     if partner is None:
         payment.result_note = "بسته معلق پیدا نشد؛ مبلغ به کیف پول شما اضافه شد."
+        payment.result_ok = False
         return
     try:
         pkg = packages_service.purchase_package(db, user, partner)
         payment.result_note = f"بسته {pkg.sessions_total} جلسه‌ای خریداری شد."
+        payment.result_ok = True
     except DomainError as exc:
         payment.result_note = (
             f"پرداخت انجام شد اما خرید بسته ممکن نشد ({exc.message})؛ "
             "مبلغ در کیف پول شما محفوظ است."
-        )
+        )[:255]
+        payment.result_ok = False
+
+
+def reconcile_pending(db: Session) -> int:
+    """پرداخت‌های زرین‌پال که کاربر انجام داده ولی تأییدشان نیمه‌کاره مانده را دوباره می‌پرسد."""
+    if get_settings().payment_provider != "zarinpal":
+        return 0
+    now = utcnow()
+    rows = list(db.execute(
+        select(Payment.authority, Payment.created_at)
+        .where(Payment.status == "pending", Payment.authority.isnot(None),
+               Payment.created_at <= now - RECONCILE_AFTER)
+        .order_by(Payment.id)
+        .limit(20)
+    ))
+    done = 0
+    for authority, created_at in rows:
+        payment = handle_callback(db, authority, "OK", from_reconcile=True)
+        if payment.status == "paid":
+            done += 1
+        elif payment.status == "pending" and created_at <= now - RECONCILE_GIVE_UP:
+            payment.status = "failed"
+    return done
 
 
 def list_payments(db: Session, user_id: int) -> list[Payment]:

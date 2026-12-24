@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}رزرو {{ b.id|fa }} — {{ app_name }}{% endblock %}
+{% block page_class %}page-s{% endblock %}
+{% block content %}
+{% set other = b.requester if is_partner else b.partner.user %}
+{{ ui.back('/bookings' ~ ('?role=partner' if is_partner else ''), 'رزروهای من') }}
+<article class="ticket">
+  <div class="ticket-top" data-sport="{{ b.partner.sport }}">
+    <div class="between"><span class="small">رزرو {{ b.id|fa }}</span>{% if b.status in ('pending', 'accepted') %}<span class="strong small" data-until="{{ b.start_at.isoformat() }}Z"></span>{% endif %}</div>
+    <h1 class="num">{{ b.start_at|shamsi_datetime }}</h1>
+    <p>{{ fa_sport.get(b.partner.sport) }} {{ 'تکی' if b.match_type == 'singles' else 'دوبل' }} با <b>{{ other.display_name }}</b>، {{ b.partner.play_location|fa }}</p>
+  </div>
+  <div class="ticket-body stack">
+    {% if timeline %}<ol class="steps">{% for s in timeline %}<li class="is-{{ s.state }}" {% if s.state == 'now' %}aria-current="step"{% endif %}>{{ s.name }}</li>{% endfor %}</ol>
+      {% if b.status == 'pending' %}<p>{% if is_partner %}تا {{ respond_by|shamsi_datetime }} فرصت پاسخ دارید؛ بعد از آن درخواست خودکار منقضی می‌شود.{% else %}پارتنر تا {{ respond_by|shamsi_datetime }} فرصت پاسخ دارد. اگر جواب ندهد، همه مبلغ برمی‌گردد.{% endif %}</p>{% endif %}
+    {% else %}<div>{{ ui.status_tag(b.status) }}</div>{% if b.cancel_reason %}<p>دلیل لغو: {{ b.cancel_reason|fa }}</p>{% endif %}{% endif %}
+
+    {% if is_partner and b.status == 'pending' %}
+    <div class="row"><form method="post" action="/ui/bookings/{{ b.id }}/accept" class="grow"><button class="btn btn-w">پذیرفتن بازی</button></form>
+      <form method="post" action="/ui/bookings/{{ b.id }}/decline" data-confirm="این درخواست رد شود؟" data-confirm-text="مبلغ کامل به بازیکن برمی‌گردد و این ساعت دوباره آزاد می‌شود." data-confirm-ok="رد کردن"><button class="btn btn-line">رد کردن</button></form></div>{% endif %}
+    {% if b.status in ('pending', 'accepted') and can_cancel %}<a href="/bookings/{{ b.id }}/calendar.ics" class="btn btn-line btn-w">افزودن به تقویم گوشی</a>{% endif %}
+  </div>
+  {% if not b.is_friendly %}
+  <div class="ticket-body"><dl class="bill">
+    {% if is_partner %}<div><dt>قیمت یک ساعت</dt><dd>{{ b.price|toman }}</dd></div>
+      {% if timeline %}<div><dt>کارمزد سهم شما (۷٫۵٪)</dt><dd>{{ partner_fee|toman }}</dd></div><div class="total"><dt>{{ 'واریز شد' if b.status == 'done' else 'پس از بازی به شما می‌رسد' }}</dt><dd>{{ (b.price - partner_fee)|toman }}</dd></div>
+      {% elif received %}<div class="total"><dt>{{ 'جریمه لغو به شما رسید' if received > 0 else 'جریمه لغو' }}</dt><dd>{{ received|abs|toman }}</dd></div>{% endif %}
+    {% else %}<div><dt>یک ساعت بازی</dt><dd>{% if b.package_id %}از بسته{% else %}{{ b.price|toman }}{% endif %}</dd></div><div><dt>کارمزد سایت (۷٫۵٪)</dt><dd>{{ b.commission_payer|toman }}</dd></div>
+      <div class="total"><dt>پرداخت {{ 'شما' if is_requester else 'بازیکن' }}</dt><dd>{{ paid|toman }}</dd></div>
+      {% if is_requester and received %}<div><dt>به کیف پول برگشت</dt><dd class="pos">{{ received|toman }}</dd></div>{% endif %}{% endif %}
+  </dl></div>{% endif %}
+</article>
+
+{% if is_requester and b.status == 'done' and not b.rating %}
+<form method="post" action="/ui/bookings/{{ b.id }}/rate" class="card stack" style="margin-block-start:16px" id="rate">
+  <h2>بازی چطور بود؟</h2>
+  <fieldset class="f"><legend class="sr">امتیاز</legend><div class="stars">{% for n, l in [(5, 'عالی'), (4, 'خوب'), (3, 'متوسط'), (2, 'ضعیف'), (1, 'بد')] %}<input type="radio" name="rating" value="{{ n }}" id="r{{ n }}" required><label for="r{{ n }}"><span aria-hidden="true">★</span><span class="sr">{{ n|fa }} از ۵، {{ l }}</span></label>{% endfor %}</div></fieldset>
+  <div class="f"><label for="review">نظر (اختیاری)</label><textarea class="in" id="review" name="review" maxlength="500" placeholder="چه چیزی برای بازیکن بعدی مفید است؟"></textarea><p class="hint">در صفحه پارتنر با نام کوچک شما نشان داده می‌شود.</p></div>
+  <button class="btn">ثبت نظر</button></form>
+{% elif b.rating %}<div class="card" style="margin-block-start:16px"><h3>نظر {{ 'شما' if is_requester else 'بازیکن' }} <span class="star" role="img" aria-label="{{ b.rating|fa }} از ۵">{{ '★' * b.rating }}</span></h3>{% if b.review %}<p>{{ b.review|fa }}</p>{% endif %}</div>{% endif %}
+
+<div class="stack" style="margin-block-start:16px">
+  {% if is_requester and b.status not in ('pending', 'accepted') %}<a href="/partners/{{ b.partner_id }}" class="btn btn-w">رزرو دوباره با {{ b.partner.user.display_name }}</a>{% endif %}
+  {% if can_cancel and not (is_partner and b.status == 'pending') %}<a href="/bookings/{{ b.id }}/cancel" class="btn btn-danger-line btn-w">لغو رزرو</a>{% endif %}
+</div>
+{% endblock %}

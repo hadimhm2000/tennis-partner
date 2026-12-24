@@ -13,11 +13,15 @@ PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹"
 ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩"
 
 
+def latin_digits(raw) -> str:
+    """ارقام فارسی و عربی → لاتین، بدون فاصله و جداکننده هزارگان."""
+    table = str.maketrans(PERSIAN_DIGITS + ARABIC_DIGITS, "0123456789" * 2, " \u200c\u200e\u200f,٬،_-")
+    return str("" if raw is None else raw).strip().translate(table)
+
+
 def normalize_mobile(raw: str) -> str:
     """تبدیل ارقام فارسی/عربی، +98 و 0098 به قالب استاندارد 09xxxxxxxxx."""
-    s = str(raw or "").strip()
-    table = str.maketrans(PERSIAN_DIGITS + ARABIC_DIGITS, "0123456789" * 2)
-    s = s.translate(table).replace(" ", "")
+    s = latin_digits(raw)
     if s.startswith("+98"):
         s = "0" + s[3:]
     elif s.startswith("0098"):

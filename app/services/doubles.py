@@ -8,14 +8,13 @@
 """
 from datetime import date as date_type
 
-import httpx  # noqa: F401  (هم‌ترازی import با بقیه سرویس‌ها)
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import DoubleMatch, DoubleMatchPlayer, User
 from app.services import notifications
 from app.services.errors import DomainError
-from app.utils.tz import tehran_now
+from app.utils.tz import fa_hour, format_shamsi_date, tehran_now
 
 DMATCH_SPORTS = ("tennis", "beach_tennis", "paddle")
 
@@ -74,8 +73,12 @@ def create_match(
     return match
 
 
-def get_match(db: Session, match_id: int) -> DoubleMatch:
-    match = db.get(DoubleMatch, match_id)
+def get_match(db: Session, match_id: int, lock: bool = False) -> DoubleMatch:
+    if lock:
+        db.flush()
+        match = db.get(DoubleMatch, match_id, with_for_update=True, populate_existing=True)
+    else:
+        match = db.get(DoubleMatch, match_id)
     if match is None:
         raise DomainError("این دعوت‌نامه پیدا نشد", 404)
     return match
@@ -83,7 +86,9 @@ def get_match(db: Session, match_id: int) -> DoubleMatch:
 
 def join_match(db: Session, user: User, match_id: int) -> DoubleMatch:
     """پیوستن به بازی دوبل — اگر جا باشد."""
-    match = get_match(db, match_id)
+    match = get_match(db, match_id, lock=True)
+    if is_past(match):
+        raise DomainError("ساعت این بازی گذشته است")
     if match.status != "open":
         raise DomainError("این دعوت‌نامه دیگر باز نیست")
     if any(p.user_id == user.id for p in match.players):
@@ -94,20 +99,20 @@ def join_match(db: Session, user: User, match_id: int) -> DoubleMatch:
     db.flush()
     _refresh_status(db, match)
 
-    joiner_name = user.full_name or user.mobile
+    joiner_name = user.display_name
     if match.creator_id != user.id:
         notifications.push_site_notification(
             db, match.creator, "doubles",
-            f"{joiner_name} به بازی دوبل شما پیوست",
-            f"{joiner_name} به بازی {match.date.strftime('%Y/%m/%d')} ساعت {match.start_hour}:۰۰ پیوست.",
-            link="/doubles",
+            f"{joiner_name} به بازی شما پیوست",
+            f"{joiner_name} به بازی {match_when(match)} پیوست.",
+            link=f"/doubles/{match.id}",
         )
     return match
 
 
 def leave_match(db: Session, user: User, match_id: int) -> DoubleMatch:
     """ترک بازی (به‌جز سازنده) — اگر باز بماند جای خالی دوباره آزاد می‌شود."""
-    match = get_match(db, match_id)
+    match = get_match(db, match_id, lock=True)
     if match.creator_id == user.id:
         raise DomainError("سازنده نمی‌تواند بازی را ترک کند؛ فقط می‌تواند لغو کند")
     player = next((p for p in match.players if p.user_id == user.id), None)
@@ -117,12 +122,18 @@ def leave_match(db: Session, user: User, match_id: int) -> DoubleMatch:
     db.flush()
     if match.status == "full":
         match.status = "open"
+    notifications.push_site_notification(
+        db, match.creator, "doubles",
+        f"{user.display_name} از بازی شما خارج شد",
+        f"یک جای خالی در بازی {match_when(match)} باز شد و دوباره در فهرست دیده می‌شود.",
+        link=f"/doubles/{match.id}",
+    )
     return match
 
 
 def cancel_match(db: Session, user: User, match_id: int) -> DoubleMatch:
     """لغو دعوت‌نامه — فقط سازنده."""
-    match = get_match(db, match_id)
+    match = get_match(db, match_id, lock=True)
     if match.creator_id != user.id:
         raise DomainError("فقط سازنده بازی می‌تواند لغو کند", 403)
     if match.status == "cancelled":
@@ -133,11 +144,21 @@ def cancel_match(db: Session, user: User, match_id: int) -> DoubleMatch:
             member = db.get(User, p.user_id)
             notifications.push_site_notification(
                 db, member, "doubles",
-                "بازی دوبل لغو شد",
-                f"بازی {match.date.strftime('%Y/%m/%d')} ساعت {match.start_hour}:۰۰ توسط سازنده لغو شد.",
-                link="/doubles",
+                "بازی لغو شد",
+                f"بازی {match_when(match)} توسط سازنده لغو شد.",
+                link=f"/doubles/{match.id}",
             )
     return match
+
+
+def match_when(match: DoubleMatch) -> str:
+    """«پنجشنبه ۳ دی ۱۴۰۵، ساعت ۱۷:۰۰»"""
+    return f"{format_shamsi_date(match.date)}، ساعت {fa_hour(match.start_hour)}"
+
+
+def is_past(match: DoubleMatch) -> bool:
+    now = tehran_now()
+    return match.date < now.date() or (match.date == now.date() and match.start_hour <= now.hour)
 
 
 def _player_count(db: Session, match: DoubleMatch) -> int:
@@ -170,8 +191,15 @@ def list_matches(
         stmt = stmt.where(DoubleMatch.match_type == match_type)
     today = tehran_now().date()
     if not include_past:
-        stmt = stmt.where(DoubleMatch.date >= today)
+        stmt = stmt.where(
+            (DoubleMatch.date > today)
+            | ((DoubleMatch.date == today) & (DoubleMatch.start_hour > tehran_now().hour))
+        )
         stmt = stmt.where(DoubleMatch.status != "cancelled")
+    stmt = stmt.options(
+        selectinload(DoubleMatch.creator),
+        selectinload(DoubleMatch.players).selectinload(DoubleMatchPlayer.user),
+    )
     return list(db.scalars(stmt))
 
 
