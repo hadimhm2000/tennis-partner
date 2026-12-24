@@ -93,6 +93,83 @@ docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
 ```
 
 
+### ویندوز سرور (بدون Docker)
+
+روی ویندوز `uvicorn` به‌صورت سرویس، Caddy برای HTTPS و Task Scheduler به‌جای Celery کار می‌کنند. Redis لازم نیست.
+پیش‌نیاز: Git، Python 3.13 (۶۴ بیتی، **Install for all users**) و PostgreSQL 16. همه دستورها در PowerShell با دسترسی Administrator:
+
+```powershell
+# ۱) کد و وابستگی‌ها
+git clone https://github.com/hadimhm2000/tennis-partner.git C:\setyar
+cd C:\setyar
+icacls C:\setyar /inheritance:r /grant "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-19:(OI)(CI)RX"
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -c constraints.txt
+
+# ۲) دیتابیس (رمز را فقط از حرف و رقم انگلیسی بسازید)
+$env:Path += ";C:\Program Files\PostgreSQL\16\bin"
+psql -U postgres -c "CREATE USER tennis WITH PASSWORD 'DB_PASSWORD'"
+createdb -U postgres -O tennis -E UTF8 -T template0 tennis
+
+# ۳) تنظیمات
+copy .env.example .env
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"   # برای APP_JWT_SECRET
+notepad .env
+
+# ۴) جدول‌ها
+$env:PYTHONUTF8 = "1"
+.\.venv\Scripts\python.exe -m alembic upgrade head
+
+# ۵) سرویس سایت
+[Net.ServicePointManager]::SecurityProtocol = "Tls12"
+Invoke-WebRequest https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe -OutFile windows\setyar-service.exe
+mkdir windows\logs
+icacls windows\logs /grant "*S-1-5-19:(OI)(CI)M"
+.\windows\setyar-service.exe install
+sc.exe config setyar obj= "NT AUTHORITY\LocalService"
+Start-Service setyar
+Invoke-RestMethod http://127.0.0.1:8000/health
+
+# ۶) HTTPS (دامنه باید به IP سرور وصل و پورت‌های ۸۰ و ۴۴۳ آزاد باشند)
+mkdir C:\caddy
+icacls C:\caddy /inheritance:r /grant "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"
+Invoke-WebRequest "https://caddyserver.com/api/download?os=windows&arch=amd64" -OutFile C:\caddy\caddy.exe
+copy windows\Caddyfile C:\caddy\Caddyfile
+notepad C:\caddy\Caddyfile          # example.ir را با دامنه عوض کنید
+C:\caddy\caddy.exe validate --config C:\caddy\Caddyfile
+New-NetFirewallRule -DisplayName "SetYar web" -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow
+sc.exe create caddy start= auto binPath= "C:\caddy\caddy.exe run --config C:\caddy\Caddyfile"
+Start-Service caddy
+
+# ۷) کارهای زمان‌بندی‌شده: نگهداشت هر ۵ دقیقه، پشتیبان هر شب
+schtasks /Create /F /TN "SetYar maintenance" /SC MINUTE /MO 5 /RU "NT AUTHORITY\LocalService" /TR "C:\setyar\.venv\Scripts\python.exe C:\setyar\windows\maintenance.py"
+schtasks /Create /F /TN "SetYar backup" /SC DAILY /ST 03:00 /RU SYSTEM /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\setyar\windows\backup.ps1"
+```
+
+کلیدهای `.env` همان جدول بالا هستند، به‌علاوه این‌ها:
+
+```
+APP_ENVIRONMENT=production
+APP_DEV_MODE=false
+APP_USE_CELERY=false
+APP_DATABASE_URL=postgresql+psycopg://tennis:DB_PASSWORD@127.0.0.1:5432/tennis
+```
+
+به‌روزرسانی:
+
+```powershell
+cd C:\setyar
+powershell -ExecutionPolicy Bypass -File windows\backup.ps1
+git pull
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -c constraints.txt
+Stop-Service setyar
+$env:PYTHONUTF8 = "1"
+.\.venv\Scripts\python.exe -m alembic upgrade head
+Start-Service setyar
+```
+
+لاگ سایت در `C:\setyar\windows\logs` است.
+
 ---
 
 ## ۳) نقشه پروژه

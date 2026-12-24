@@ -9,3 +9,7 @@ __pycache__/
 backups/
 nohup.out
 .venv/
+windows/setyar-service.exe
+windows/logs/
+windows/*.log
+windows/*.wrapper.log

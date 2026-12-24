@@ -4,6 +4,7 @@
 اجرا (تولید):  gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker
 """
 import logging
+import mimetypes
 from pathlib import Path
 from urllib.parse import quote
 
@@ -94,6 +95,9 @@ for page_router in pages.routers:
 for api_router in (auth, me, partners, bookings, wallet, packages_api, admin, doubles):
     app.include_router(api_router.router)
 
+# ویندوز نوع فایل را از رجیستری می‌خواند و گاهی .js را text/plain می‌داند؛ با nosniff اسکریپت اجرا نمی‌شود
+for _ext, _type in {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}.items():
+    mimetypes.add_type(_type, _ext)
 app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent.parent / "static")), name="static")
 
 
